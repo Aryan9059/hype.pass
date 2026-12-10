@@ -1,6 +1,8 @@
 package com.pass.hype.presentation.passwords
 
-import androidx.lifecycle.LiveData
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 import androidx. lifecycle. ViewModel
 import androidx. lifecycle.viewModelScope
 import com.pass.hype.HypePass
@@ -12,7 +14,8 @@ import kotlinx.coroutines.withContext
 class PasswordViewModel :  ViewModel() {
     private val passwordDao = HypePass. passwordDatabase.passwordDao()
 
-    val passwordsList: LiveData<List<Passwords>> = passwordDao.getAllPasswords()
+    val passwordsList: StateFlow<List<Passwords>> =
+        passwordDao.getAllPasswords().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     fun addPassword(passwords: Passwords) {
         viewModelScope.launch(Dispatchers.IO) {

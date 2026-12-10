@@ -1,5 +1,7 @@
 package com.pass.hype.components.password
 
+import com.pass.hype.ui.icons.HypeIcons
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
@@ -9,8 +11,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SwipeToDismissBox
@@ -67,7 +67,7 @@ fun SwipeToDeleteContainer(
     if (showDeleteDialog) {
         DeleteDialog(
             isOpen = showDeleteDialog,
-            item = "Card", // You can pass a specific name if 'item' has one
+            item = if (item is com.pass.hype.data.room.model.Card) "Card" else "Password",
             onDelete = {
                 showDeleteDialog = false
                 isRemoved = true
@@ -115,14 +115,14 @@ private fun DeleteBackground(dismissState: SwipeToDismissBoxState) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .clip(RoundedCornerShape(4.dp))
+            .clip(RoundedCornerShape(20.dp))
             .background(color)
             .padding(horizontal = 20.dp),
         contentAlignment = alignment
     ) {
         if (dismissState.dismissDirection != SwipeToDismissBoxValue.Settled) {
             Icon(
-                imageVector = Icons.Default.Delete,
+                imageVector = HypeIcons.Delete,
                 contentDescription = "Delete",
                 tint = MaterialTheme.colorScheme.onErrorContainer
             )

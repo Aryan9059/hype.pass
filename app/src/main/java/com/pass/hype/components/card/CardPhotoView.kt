@@ -1,5 +1,7 @@
 package com.pass.hype.components.card
 
+import com.pass.hype.ui.icons.HypeIcons
+
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -11,8 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.FlipCameraAndroid
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
@@ -30,7 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
+import com.pass.hype.components.LocalImage
 import java.io.File
 
 @Composable
@@ -50,14 +50,16 @@ fun CardPhotoView(
             .aspectRatio(1.586f)
             .animateContentSize()
     ) {
-        AsyncImage(
-            model = currentUri?.let { File(it) },
-            contentDescription = if (showBack) "Card back" else "Card front",
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(RoundedCornerShape(12.dp))
-        )
+        currentUri?.let {
+            LocalImage(
+                source = it,
+                contentDescription = if (showBack) "Card back" else "Card front",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(12.dp))
+            )
+        }
 
         // Side label (top-left)
         Surface(
@@ -88,7 +90,7 @@ fun CardPhotoView(
                 )
             ) {
                 Icon(
-                    imageVector = Icons.Default.FlipCameraAndroid,
+                    imageVector = HypeIcons.FlipCameraAndroid,
                     contentDescription = if (showBack) "Show front" else "Show back"
                 )
             }

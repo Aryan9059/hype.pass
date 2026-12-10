@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
+import com.pass.hype.components.pin.shake
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -87,7 +89,7 @@ fun OnBoardPinScreen(navController: NavController) {
 
     var showRecoveryScreen by remember { mutableStateOf(false) }
     if (showRecoveryScreen) {
-        AlertDialog(
+        com.pass.hype.components.kit.HypeAlertDialog(
             onDismissRequest = { showRecoveryScreen = false },
             title = { Text(text = "Recovery Key") },
             properties = DialogProperties(dismissOnClickOutside = false),
@@ -107,7 +109,7 @@ fun OnBoardPinScreen(navController: NavController) {
                             textAlign = TextAlign.Center,
                             style = MaterialTheme.typography.headlineSmall.copy(color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold),
                             modifier = Modifier.padding(16.dp).fillMaxWidth(),
-                            fontFamily = FontFamily(Font(R.font.password)),
+                            fontFamily = com.pass.hype.ui.theme.PasswordFont,
                         )
                     }
 
@@ -167,168 +169,91 @@ fun OnBoardPinScreen(navController: NavController) {
         )
     }
 
+    var mismatchCount by remember { mutableIntStateOf(0) }
+    val pinFull = enteredPin.length == maxPinLength
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .systemBarsPadding(),
         contentAlignment = Alignment.Center
     ) {
         Column(
-            modifier = Modifier.verticalScroll(rememberScrollState()),
+            modifier = Modifier.verticalScroll(rememberScrollState()).padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Spacer(modifier = Modifier.size(16.dp))
-            Text(text = if(!confirmState) "Create new PIN for hype.pass" else if (notMatch) "PIN didn't match the previous one" else "Confirm the entered PIN", style = MaterialTheme.typography.titleMedium.copy(color = MaterialTheme.colorScheme.onBackground))
-            Spacer(modifier = Modifier.size(16.dp))
-            if (!confirmState){
-                SingleChoiceSegmentedButtonRow {
-                    options.forEachIndexed { index, label ->
-                        SegmentedButton(
-                            modifier = Modifier.width(100.dp),
-                            shape = SegmentedButtonDefaults.itemShape(
-                                index = index,
-                                count = options.size,
-                                baseShape = RoundedCornerShape(12.dp)
-                            ),
-                            onClick = {
-                                selectedIndex = index
-                                maxPinLength = if (selectedIndex == 0) 4
-                                else if(selectedIndex == 1) 5
-                                else 6
-                            },
-                            selected = index == selectedIndex
-                        ) {
-                            Text(label)
-                        }
-                    }
-                }
+            androidx.compose.animation.AnimatedContent(
+                targetState = when {
+                    !confirmState -> "Create a PIN"
+                    notMatch -> "PINs didn't match"
+                    else -> "Confirm your PIN"
+                },
+                label = "pin title",
+            ) { title ->
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = if (notMatch && confirmState) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                )
             }
-            Spacer(modifier = Modifier.size(24.dp))
+            Spacer(modifier = Modifier.size(20.dp))
 
-            if (isFingerprintAvailable(LocalContext.current)) {
-                Card(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp), shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors().copy(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
-                    Row {
-                        Text(text = "Enable Fingerprint", color = MaterialTheme.colorScheme.primary, fontSize = 18.sp, modifier = Modifier.align(Alignment.CenterVertically).padding(start = 20.dp))
-                        Spacer(Modifier.weight(1F))
-                        Switch(modifier = Modifier.padding(vertical = 12.dp).padding(end = 20.dp), checked = isFingerprintEnabled, onCheckedChange = {
-                            isFingerprintEnabled = it
-                        })
-                    }
-                }
-            }
-
-            Row(
-                Modifier.padding(top = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                repeat(maxPinLength) { index ->
-                    val char = if (index < enteredPin.length) "●" else "○"
-                    Text(
-                        text = char,
-                        style = MaterialTheme.typography.bodyLarge.copy(
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.secondary
-                        )
+            androidx.compose.animation.AnimatedVisibility(visible = !confirmState) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    com.pass.hype.components.kit.HypeConnectedButtons(
+                        options = listOf(4, 5, 6),
+                        selected = maxPinLength,
+                        onSelect = {
+                            maxPinLength = it
+                            selectedIndex = it - 4
+                            enteredPin = enteredPin.take(it)
+                        },
+                        label = { "$it digit" },
                     )
+                    if (isFingerprintAvailable(LocalContext.current)) {
+                        com.pass.hype.components.kit.HypeSwitchItem(
+                            headline = "Fingerprint unlock",
+                            checked = isFingerprintEnabled,
+                            onCheckedChange = { isFingerprintEnabled = it },
+                            position = com.pass.hype.ui.theme.GroupPosition.Single,
+                        )
+                    }
                 }
             }
 
             Spacer(modifier = Modifier.height(32.dp))
 
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                val digits = listOf(
-                    listOf("1", "2", "3"),
-                    listOf("4", "5", "6"),
-                    listOf("7", "8", "9"),
-                    listOf("B", "0", "F")
-                )
+            com.pass.hype.components.pin.PinDots(
+                length = maxPinLength,
+                filled = enteredPin.length,
+                isError = notMatch && enteredPin.isEmpty(),
+                modifier = Modifier.shake(mismatchCount),
+            )
 
-                digits.forEach { row ->
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        row.forEach { digit ->
-                            Box(modifier = Modifier
-                                .background(
-                                    if (digit == "B" || digit == "F") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    RoundedCornerShape(50)
-                                )
-                                .size(86.dp)
-                                .clip(RoundedCornerShape(50))
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = ripple(color = if (digit == "B" || digit == "F") MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.onBackground)
-                                ) {
-                                    vibrator.vibrate(
-                                        VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK)
-                                    )
-                                    when (digit) {
-                                        "B" -> if (enteredPin.isNotEmpty()) {
-                                            enteredPin = enteredPin.dropLast(1)
-                                        }
+            Spacer(modifier = Modifier.height(40.dp))
 
-                                        "F" -> if (!confirmState && enteredPin.length == maxPinLength) {
-                                            confirmState = true
-                                            storedPin = enteredPin
-                                            enteredPin = ""
-                                        } else if (confirmState && enteredPin.length == maxPinLength){
-                                            Log.e("storedPin", storedPin)
-                                            if (storedPin == enteredPin){
-                                                showRecoveryScreen = true
-                                            } else {
-                                                notMatch = true
-                                                enteredPin = ""
-                                            }
-                                        }
-
-                                        else -> if (enteredPin.length < maxPinLength) {
-                                            enteredPin += digit
-                                        }
-                                    }
-                                }) {
-                                when (digit) {
-                                    "B" -> {
-                                        Icon(
-                                            tint = MaterialTheme.colorScheme.onPrimary,
-                                            modifier = Modifier.align(Alignment.Center).size(32.dp).padding(end = 2.dp),
-                                            painter = painterResource(R.drawable.backspace),
-                                            contentDescription = "BackSpace"
-                                        )
-                                    }
-                                    "F" -> {
-                                        Icon(
-                                            tint = MaterialTheme.colorScheme.onPrimary,
-                                            modifier = Modifier
-                                                .size(32.dp)
-                                                .align(Alignment.Center),
-                                            painter = if(!confirmState) painterResource(R.drawable.next) else painterResource(R.drawable.done),
-                                            contentDescription = "Next"
-                                        )
-                                    }
-                                    else -> {
-                                        Text(
-                                            modifier = Modifier.align(Alignment.Center),
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            text = digit,
-                                            style = MaterialTheme.typography.bodyLarge.copy(
-                                                fontSize = 32.sp,
-                                            ),
-                                            textAlign = TextAlign.Center
-                                        )
-                                    }
-                                }
-                            }
-                        }
+            com.pass.hype.components.pin.PinPad(
+                onDigit = { d -> if (enteredPin.length < maxPinLength) enteredPin += d },
+                onBackspace = { enteredPin = enteredPin.dropLast(1) },
+                leftAction = com.pass.hype.components.pin.PinPadAction(
+                    iconRes = if (!confirmState) R.drawable.next else R.drawable.done,
+                    description = if (!confirmState) "Next" else "Done",
+                    enabled = pinFull,
+                ) {
+                    if (!confirmState) {
+                        confirmState = true
+                        storedPin = enteredPin
+                        enteredPin = ""
+                    } else if (storedPin == enteredPin) {
+                        showRecoveryScreen = true
+                    } else {
+                        notMatch = true
+                        mismatchCount++
+                        enteredPin = ""
                     }
-                }
-            }
-            Spacer(modifier = Modifier.size(16.dp))
+                },
+            )
         }
     }
 }

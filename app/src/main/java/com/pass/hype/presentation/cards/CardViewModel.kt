@@ -1,6 +1,7 @@
 package com.pass.hype.presentation.cards
 
-import androidx.lifecycle.LiveData
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
 import androidx. lifecycle. ViewModel
 import androidx. lifecycle.viewModelScope
 import com.pass.hype.HypePass
@@ -29,7 +30,8 @@ class CardViewModel :  ViewModel() {
     private val _uiState = MutableStateFlow(CardUiState())
     val uiState:  StateFlow<CardUiState> = _uiState.asStateFlow()
 
-    val cardList: LiveData<List<Card>> = cardDao. getAllCards()
+    val cardList: StateFlow<List<Card>> =
+        cardDao.getAllCards().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     fun searchCards(query: String): Flow<List<Card>> = cardDao.searchCards(query)
 

@@ -5,282 +5,196 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentSender
 import android.os.Build
-import android.service.autofill. Dataset
-import android.service.autofill. FillResponse
+import android.service.autofill.Dataset
+import android.service.autofill.FillResponse
+import android.service.autofill.InlinePresentation
 import android.service.autofill.SaveInfo
+import android.view.autofill.AutofillId
 import android.view.autofill.AutofillValue
 import android.widget.RemoteViews
+import androidx.annotation.DrawableRes
+import androidx.annotation.LayoutRes
+import androidx.annotation.RequiresApi
 import com.pass.hype.R
 import com.pass.hype.autofill.AutofillAuthActivity
 import com.pass.hype.autofill.AutofillSelectionActivity
+import com.pass.hype.autofill.model.AutofillTarget
 import com.pass.hype.autofill.model.ParsedStructure
 import com.pass.hype.data.room.model.Passwords
+import java.util.concurrent.atomic.AtomicInteger
 
+/**
+ * Turns a parsed screen and the saved passwords into a [FillResponse].
+ *
+ * Every entry has a drop-down row and, when the keyboard asks for them
+ * (Android 11+), an inline chip as well.
+ */
+@RequiresApi(Build.VERSION_CODES.O)
 class ResponseBuilder(
-    private val context:  Context
+    private val context: Context
 ) {
     fun buildResponse(
         parsedStructure: ParsedStructure,
         passwords: List<Passwords>,
-        isAuthenticated: Boolean
-    ): FillResponse?  {
-        if (! parsedStructure.hasValidFields) return null
+        isAuthenticated: Boolean,
+        inline: InlineSuggestionFactory? = null,
+        appLabel: String? = null,
+    ): FillResponse? {
+        if (!parsedStructure.hasValidFields) return null
 
-        val responseBuilder = FillResponse. Builder()
+        val responseBuilder = FillResponse.Builder()
 
-        if (! isAuthenticated) {
-            // Build authentication response
-            return buildAuthResponse(parsedStructure, responseBuilder)
-        }
-
-        // Filter passwords that match the app/website
-        val matchingPasswords = filterMatchingPasswords(passwords, parsedStructure)
-
-        if (matchingPasswords. isEmpty()) {
-            // Show option to search all passwords
-            val searchDataset = buildSearchDataset(parsedStructure)
-            responseBuilder.addDataset(searchDataset)
+        if (!isAuthenticated) {
+            // Locked: one entry that opens the PIN / biometric screen, then the picker.
+            responseBuilder.addDataset(buildUnlockDataset(parsedStructure, inline))
         } else {
-            // Add matching passwords as datasets
-            matchingPasswords.take(5).forEach { password ->
-                val dataset = buildDataset(password, parsedStructure)
-                if (dataset != null) {
-                    responseBuilder.addDataset(dataset)
-                }
-            }
+            val matching = matchPasswords(
+                passwords, parsedStructure.packageName, parsedStructure.webDomain, appLabel
+            )
+            val shown = matching.take(MAX_DIRECT_SUGGESTIONS)
+            val needsSearch = shown.isEmpty() || passwords.size > shown.size
 
-            // Add "More options" dataset
-            if (matchingPasswords.size > 5 || passwords.size > matchingPasswords.size) {
-                val moreOptionsDataset = buildSearchDataset(parsedStructure)
-                responseBuilder.addDataset(moreOptionsDataset)
+            shown.forEach { password ->
+                // Keep one chip free for "Search HypePass" when it follows.
+                buildPasswordDataset(password, parsedStructure, inline, reserve = if (needsSearch) 1 else 0)
+                    ?.let(responseBuilder::addDataset)
+            }
+            if (needsSearch) {
+                responseBuilder.addDataset(buildSearchDataset(parsedStructure, inline))
             }
         }
 
-        // Configure save info
-        val saveInfoBuilder = buildSaveInfo(parsedStructure)
-        if (saveInfoBuilder != null) {
-            responseBuilder.setSaveInfo(saveInfoBuilder)
-        }
+        // Offer to save new logins whether or not the vault is unlocked.
+        buildSaveInfo(parsedStructure)?.let(responseBuilder::setSaveInfo)
 
         return try {
             responseBuilder.build()
-        } catch (e:  Exception) {
-            null
-        }
-    }
-
-    private fun buildAuthResponse(
-        parsedStructure: ParsedStructure,
-        responseBuilder: FillResponse. Builder
-    ): FillResponse?  {
-        val authPresentation = RemoteViews(context.packageName, R.layout.autofill_auth_item).apply {
-            setTextViewText(R.id.autofill_title, "Unlock HypePass")
-            setTextViewText(R.id.autofill_subtitle, "Tap to authenticate")
-            setImageViewResource(R. id.autofill_icon, R. drawable.lock)
-        }
-
-        val authIntent = Intent(context, AutofillAuthActivity::class.java).apply {
-            putExtra(EXTRA_PACKAGE_NAME, parsedStructure.packageName)
-            putExtra(EXTRA_WEB_DOMAIN, parsedStructure. webDomain)
-            parsedStructure.usernameField?.let {
-                putExtra(EXTRA_USERNAME_ID, it.autofillId)
-            }
-            parsedStructure.emailField?.let {
-                putExtra(EXTRA_EMAIL_ID, it.autofillId)
-            }
-            parsedStructure. passwordField?.let {
-                putExtra(EXTRA_PASSWORD_ID, it.autofillId)
-            }
-        }
-
-        val pendingIntent = PendingIntent.getActivity(
-            context,
-            REQUEST_CODE_AUTH,
-            authIntent,
-            PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent. FLAG_MUTABLE
-        )
-
-        val datasetBuilder = Dataset.Builder(authPresentation)
-
-        parsedStructure.usernameField?.let {
-            datasetBuilder.setValue(it.autofillId, null)
-        }
-        parsedStructure.emailField?.let {
-            datasetBuilder.setValue(it.autofillId, null)
-        }
-        parsedStructure.passwordField?.let {
-            datasetBuilder.setValue(it.autofillId, null)
-        }
-
-        datasetBuilder.setAuthentication(pendingIntent. intentSender)
-
-        return try {
-            responseBuilder.addDataset(datasetBuilder. build()).build()
         } catch (e: Exception) {
             null
         }
     }
 
-    private fun buildDataset(
+    // ---- Datasets ---------------------------------------------------------------------------
+
+    private fun buildUnlockDataset(
+        parsedStructure: ParsedStructure,
+        inline: InlineSuggestionFactory?,
+    ): Dataset {
+        val title = "Unlock HypePass"
+        val subtitle = "Tap to authenticate"
+        return DatasetCompat.build(
+            menu = menuRow(R.layout.autofill_auth_item, title, subtitle, R.drawable.lock),
+            inline = inlineChip(inline, title, null, R.drawable.lock, "$title. $subtitle"),
+            values = parsedStructure.fieldIds().associateWith { null },
+            authentication = pendingIntentFor(AutofillAuthActivity::class.java, parsedStructure),
+        )
+    }
+
+    private fun buildPasswordDataset(
         password: Passwords,
-        parsedStructure: ParsedStructure
+        parsedStructure: ParsedStructure,
+        inline: InlineSuggestionFactory?,
+        reserve: Int,
     ): Dataset? {
-        val presentation = RemoteViews(context.packageName, R.layout. autofill_item).apply {
-            setTextViewText(R.id.autofill_title, password.appName)
-            setTextViewText(R.id.autofill_subtitle, password.email)
-            setImageViewResource(R. id.autofill_icon, R. drawable.password)
-        }
+        val values = credentialValues(password, parsedStructure)
+        if (values.isEmpty()) return null
 
-        val datasetBuilder = Dataset.Builder(presentation)
-        var hasValue = false
-
-        parsedStructure.usernameField?.let { field ->
-            datasetBuilder.setValue(
-                field.autofillId,
-                AutofillValue. forText(password.email)
+        return try {
+            DatasetCompat.build(
+                menu = menuRow(R.layout.autofill_item, password.appName, password.email, R.drawable.password),
+                inline = inlineChip(
+                    inline, password.email.ifEmpty { password.appName }, password.appName,
+                    R.drawable.password, "${password.appName}, ${password.email}", reserve,
+                ),
+                values = values,
             )
-            hasValue = true
-        }
-
-        parsedStructure.emailField?.let { field ->
-            datasetBuilder.setValue(
-                field.autofillId,
-                AutofillValue. forText(password. email)
-            )
-            hasValue = true
-        }
-
-        parsedStructure.passwordField?.let { field ->
-            datasetBuilder.setValue(
-                field. autofillId,
-                AutofillValue.forText(password.password)
-            )
-            hasValue = true
-        }
-
-        return if (hasValue) {
-            try {
-                datasetBuilder. build()
-            } catch (e: Exception) {
-                null
-            }
-        } else {
+        } catch (e: Exception) {
             null
         }
     }
 
-    private fun buildSearchDataset(parsedStructure: ParsedStructure): Dataset {
-        val presentation = RemoteViews(context.packageName, R.layout.autofill_item).apply {
-            setTextViewText(R.id.autofill_title, "Search HypePass")
-            setTextViewText(R.id.autofill_subtitle, "Find more passwords")
-            setImageViewResource(R.id.autofill_icon, R.drawable.search)
-        }
-
-        val searchIntent = Intent(context, AutofillSelectionActivity::class.java).apply {
-            putExtra(EXTRA_PACKAGE_NAME, parsedStructure.packageName)
-            putExtra(EXTRA_WEB_DOMAIN, parsedStructure.webDomain)
-            parsedStructure. usernameField?. let {
-                putExtra(EXTRA_USERNAME_ID, it.autofillId)
-            }
-            parsedStructure.emailField?.let {
-                putExtra(EXTRA_EMAIL_ID, it. autofillId)
-            }
-            parsedStructure. passwordField?.let {
-                putExtra(EXTRA_PASSWORD_ID, it.autofillId)
-            }
-        }
-
-        val pendingIntent = PendingIntent.getActivity(
-            context,
-            REQUEST_CODE_SEARCH,
-            searchIntent,
-            PendingIntent. FLAG_CANCEL_CURRENT or PendingIntent.FLAG_MUTABLE
+    private fun buildSearchDataset(
+        parsedStructure: ParsedStructure,
+        inline: InlineSuggestionFactory?,
+    ): Dataset {
+        val title = "Search HypePass"
+        val subtitle = "Find more passwords"
+        return DatasetCompat.build(
+            menu = menuRow(R.layout.autofill_item, title, subtitle, R.drawable.search),
+            inline = inlineChip(inline, title, null, R.drawable.search, "$title. $subtitle"),
+            values = parsedStructure.fieldIds().associateWith { null },
+            authentication = pendingIntentFor(AutofillSelectionActivity::class.java, parsedStructure),
         )
-
-        val datasetBuilder = Dataset. Builder(presentation)
-
-        parsedStructure.usernameField?.let {
-            datasetBuilder.setValue(it.autofillId, null)
-        }
-        parsedStructure. emailField?.let {
-            datasetBuilder.setValue(it. autofillId, null)
-        }
-        parsedStructure.passwordField?. let {
-            datasetBuilder.setValue(it.autofillId, null)
-        }
-
-        datasetBuilder.setAuthentication(pendingIntent.intentSender)
-
-        return datasetBuilder.build()
     }
+
+    // ---- Presentations ----------------------------------------------------------------------
+
+    private fun menuRow(
+        @LayoutRes layout: Int,
+        title: String,
+        subtitle: String,
+        @DrawableRes icon: Int,
+    ) = RemoteViews(context.packageName, layout).apply {
+        setTextViewText(R.id.autofill_title, title)
+        setTextViewText(R.id.autofill_subtitle, subtitle)
+        setImageViewResource(R.id.autofill_icon, icon)
+    }
+
+    private fun inlineChip(
+        inline: InlineSuggestionFactory?,
+        title: String,
+        subtitle: String?,
+        @DrawableRes icon: Int,
+        contentDescription: String,
+        reserve: Int = 0,
+    ): InlinePresentation? {
+        if (inline == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        return inline.create(title, subtitle, icon, contentDescription, reserve)
+    }
+
+    // ---- Intents ----------------------------------------------------------------------------
+
+    /**
+     * The autofill framework adds its own extras (the screen structure) when it fires this,
+     * so the PendingIntent has to be mutable. Each one gets its own request code so a newer
+     * response never cancels the intent of one still on screen.
+     */
+    private fun pendingIntentFor(
+        activity: Class<*>,
+        parsedStructure: ParsedStructure,
+    ): IntentSender {
+        val intent = Intent(context, activity)
+        AutofillTarget.from(parsedStructure).putInto(intent)
+        return PendingIntent.getActivity(
+            context,
+            nextRequestCode.incrementAndGet(),
+            intent,
+            PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_MUTABLE,
+        ).intentSender
+    }
+
+    // ---- Save -------------------------------------------------------------------------------
 
     private fun buildSaveInfo(parsedStructure: ParsedStructure): SaveInfo? {
-        val saveTypes = mutableListOf<Int>()
-        val requiredIds = mutableListOf<android.view.autofill.AutofillId>()
-        val optionalIds = mutableListOf<android.view. autofill.AutofillId>()
+        val password = parsedStructure.passwordField ?: return null
 
-        parsedStructure.passwordField?.let {
-            saveTypes. add(SaveInfo.SAVE_DATA_TYPE_PASSWORD)
-            requiredIds.add(it.autofillId)
-        }
-
+        var saveType = SaveInfo.SAVE_DATA_TYPE_PASSWORD
+        val optionalIds = mutableListOf<AutofillId>()
         parsedStructure.usernameField?.let {
-            saveTypes. add(SaveInfo. SAVE_DATA_TYPE_USERNAME)
-            optionalIds.add(it.autofillId)
+            saveType = saveType or SaveInfo.SAVE_DATA_TYPE_USERNAME
+            optionalIds += it.autofillId
+        }
+        parsedStructure.emailField?.let {
+            saveType = saveType or SaveInfo.SAVE_DATA_TYPE_EMAIL_ADDRESS
+            optionalIds += it.autofillId
         }
 
-        parsedStructure.emailField?. let {
-            saveTypes.add(SaveInfo.SAVE_DATA_TYPE_EMAIL_ADDRESS)
-            optionalIds.add(it.autofillId)
-        }
-
-        if (requiredIds.isEmpty()) return null
-
-        val saveType = saveTypes.fold(0) { acc, type -> acc or type }
-
-        val builder = SaveInfo.Builder(saveType, requiredIds. toTypedArray())
-
-        if (optionalIds. isNotEmpty()) {
-            builder.setOptionalIds(optionalIds.toTypedArray())
-        }
-
-        return builder.build()
-    }
-
-    private fun filterMatchingPasswords(
-        passwords: List<Passwords>,
-        parsedStructure:  ParsedStructure
-    ): List<Passwords> {
-        val identifier = parsedStructure.identifier. lowercase()
-        val webDomain = parsedStructure.webDomain?.lowercase()
-        val packageName = parsedStructure.packageName. lowercase()
-
-        return passwords.filter { password ->
-            val appNameLower = password.appName.lowercase()
-
-            // Match by app name
-            appNameLower.contains(identifier) ||
-                    identifier.contains(appNameLower) ||
-                    // Match by web domain
-                    (webDomain != null && (
-                            appNameLower.contains(webDomain. substringBefore(". ")) ||
-                                    webDomain.contains(appNameLower)
-                            )) ||
-                    // Match by package name
-                    packageName.contains(appNameLower) ||
-                    appNameLower.split(" ").any { word ->
-                        packageName.contains(word) || webDomain?. contains(word) == true
-                    }
-        }. sortedByDescending { password ->
-            // Prioritize exact matches
-            val appNameLower = password.appName.lowercase()
-            when {
-                appNameLower == identifier -> 3
-                webDomain?. contains(appNameLower) == true -> 2
-                packageName.contains(appNameLower) -> 1
-                else -> 0
-            }
-        }
+        return SaveInfo.Builder(saveType, arrayOf(password.autofillId))
+            .apply { if (optionalIds.isNotEmpty()) setOptionalIds(optionalIds.toTypedArray()) }
+            // Many login screens never "finish": they hide the form or swap fragments.
+            // This still offers to save once every tracked field is gone from screen.
+            .setFlags(SaveInfo.FLAG_SAVE_ON_ALL_VIEWS_INVISIBLE)
+            .build()
     }
 
     companion object {
@@ -289,7 +203,26 @@ class ResponseBuilder(
         const val EXTRA_USERNAME_ID = "username_id"
         const val EXTRA_EMAIL_ID = "email_id"
         const val EXTRA_PASSWORD_ID = "password_id"
-        const val REQUEST_CODE_AUTH = 1001
-        const val REQUEST_CODE_SEARCH = 1002
+
+        private const val MAX_DIRECT_SUGGESTIONS = 5
+        private val nextRequestCode = AtomicInteger(0)
+
+        /** The username / email / password values a saved entry fills into this screen. */
+        fun credentialValues(
+            password: Passwords,
+            target: AutofillTarget,
+        ): Map<AutofillId, AutofillValue> = buildMap {
+            target.usernameId?.let { put(it, AutofillValue.forText(password.email)) }
+            target.emailId?.let { put(it, AutofillValue.forText(password.email)) }
+            target.passwordId?.let { put(it, AutofillValue.forText(password.password)) }
+        }
+
+        private fun credentialValues(
+            password: Passwords,
+            parsed: ParsedStructure,
+        ): Map<AutofillId, AutofillValue> = credentialValues(password, AutofillTarget.from(parsed))
+
+        private fun ParsedStructure.fieldIds(): List<AutofillId> =
+            listOfNotNull(usernameField?.autofillId, emailField?.autofillId, passwordField?.autofillId)
     }
 }

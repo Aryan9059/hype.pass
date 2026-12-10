@@ -37,4 +37,9 @@
         <item name="android:windowTranslucentStatus">true</item>
         <item name="android:windowTranslucentNavigation">true</item>
     </style>
+
+    <!-- The sheet animates itself; a window transition on top of it looks doubled. -->
+    <style name="Theme.HypePass.Autofill.Sheet">
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
 </resources>

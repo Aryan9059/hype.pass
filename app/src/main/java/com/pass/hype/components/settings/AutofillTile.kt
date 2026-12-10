@@ -1,5 +1,7 @@
 package com.pass.hype.components.settings
 
+import com.pass.hype.components.kit.HypeOpenRow
+
 import android.content. Context
 import android. content.Intent
 import android.os.Build
@@ -27,7 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui. Alignment
 import androidx.compose.ui. Modifier
 import androidx.compose.ui. platform.LocalContext
-import androidx.compose. ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx. compose.ui.res.painterResource
 import androidx.compose. ui.text.font.FontWeight
 import androidx.compose.ui.unit. dp
@@ -61,83 +63,13 @@ fun AutofillSettingsTile(
         }
     }
 
-    Card(
-        modifier = modifier
-            . fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isAutofillEnabled) {
-                MaterialTheme.colorScheme.primaryContainer
-            } else {
-                MaterialTheme.colorScheme. surfaceContainerHigh
-            }
-        ),
-        onClick = {
-            openAutofillSettings(context)
-        }
-    ) {
-        Row(
-            modifier = Modifier
-                .padding(16.dp)
-                .fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.app),
-                contentDescription = null,
-                modifier = Modifier.size(28.dp),
-                tint = if (isAutofillEnabled) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                }
-            )
-
-            Spacer(modifier = Modifier. width(16.dp))
-
-            Column(
-                modifier = Modifier.weight(1f)
-            ) {
-                Text(
-                    text = "Autofill Service",
-                    style = MaterialTheme. typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (isAutofillEnabled) {
-                        MaterialTheme. colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme. onSurface
-                    }
-                )
-                Text(
-                    text = if (isAutofillEnabled) {
-                        "HypePass is your autofill provider"
-                    } else {
-                        "Tap to enable autofill"
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (isAutofillEnabled) {
-                        MaterialTheme.colorScheme.onPrimaryContainer. copy(alpha = 0.8f)
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    }
-                )
-            }
-
-            Icon(
-                painter = painterResource(
-                    if (isAutofillEnabled) R.drawable.done else R.drawable.next
-                ),
-                contentDescription = null,
-                modifier = Modifier.size(24.dp),
-                tint = if (isAutofillEnabled) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                }
-            )
-        }
-    }
+    HypeOpenRow(
+        title = "Autofill service",
+        summary = if (isAutofillEnabled) "hype.pass is your autofill provider" else "Tap to enable autofill",
+        value = if (isAutofillEnabled) "On" else "Off",
+        modifier = modifier,
+        onClick = { openAutofillSettings(context, isAutofillEnabled) },
+    )
 }
 
 private fun isAutofillServiceEnabled(context:  Context): Boolean {
@@ -149,20 +81,22 @@ private fun isAutofillServiceEnabled(context:  Context): Boolean {
     return autofillManager?. hasEnabledAutofillServices() == true
 }
 
-private fun openAutofillSettings(context:  Context) {
-    if (Build.VERSION. SDK_INT >= Build.VERSION_CODES.O) {
+private fun openAutofillSettings(context: Context, isEnabled: Boolean) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        // Asked to set the service that's already set, the system closes without showing
+        // anything. Naming no real package makes it open the list instead.
+        val target = if (isEnabled) "none" else context.packageName
         val intent = Intent(Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE).apply {
-            data = android.net.Uri. parse("package:${context.packageName}")
+            data = android.net.Uri.parse("package:$target")
         }
 
         try {
-            context. startActivity(intent)
+            context.startActivity(intent)
         } catch (e: Exception) {
             // Fallback to general autofill settings
             try {
-                val fallbackIntent = Intent(Settings.ACTION_SETTINGS)
-                context.startActivity(fallbackIntent)
-            } catch (e:  Exception) {
+                context.startActivity(Intent(Settings.ACTION_SETTINGS))
+            } catch (e: Exception) {
                 // Ignore if settings can't be opened
             }
         }

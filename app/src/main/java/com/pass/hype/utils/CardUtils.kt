@@ -266,21 +266,20 @@ object CardUtils {
     }
 
     // Get card subtypes for a card type
+    /** The categories offered for a new card. The rest are only kept for cards saved with them. */
+    val cardCategories = listOf(CardType.FINANCIAL, CardType.GOVERNMENT_ID, CardType.MEMBERSHIP, CardType.CUSTOM)
+
     fun getSubTypesForType(cardType: CardType): List<CardSubType> {
         return when (cardType) {
             CardType.FINANCIAL -> listOf(
-                CardSubType. CREDIT_CARD, CardSubType. DEBIT_CARD, CardSubType. PREPAID_CARD,
-                CardSubType.FOREX_CARD, CardSubType.VIRTUAL_CARD, CardSubType.UPI_CARD,
-                CardSubType. CORPORATE_CARD
+                CardSubType.DEBIT_CARD, CardSubType.CREDIT_CARD, CardSubType.PREPAID_CARD
             )
             CardType.GOVERNMENT_ID -> listOf(
-                CardSubType. AADHAAR, CardSubType.PAN, CardSubType.DRIVING_LICENSE,
-                CardSubType.VOTER_ID, CardSubType.PASSPORT, CardSubType. RATION_CARD,
-                CardSubType.AYUSHMAN_BHARAT, CardSubType. HEALTH_INSURANCE
+                CardSubType.AADHAAR, CardSubType.PAN, CardSubType.DRIVING_LICENSE,
+                CardSubType.PASSPORT, CardSubType.VOTER_ID
             )
             CardType.MEMBERSHIP -> listOf(
-                CardSubType.GYM_MEMBERSHIP, CardSubType. LIBRARY_CARD, CardSubType. CLUB_MEMBERSHIP,
-                CardSubType.LOYALTY_CARD, CardSubType.REWARD_CARD
+                CardSubType.LOYALTY_CARD, CardSubType.STUDENT_ID, CardSubType.EMPLOYEE_ID
             )
             CardType.TRANSIT -> listOf(
                 CardSubType. METRO_CARD, CardSubType.BUS_PASS, CardSubType. FASTAG
@@ -290,10 +289,7 @@ object CardUtils {
             )
             CardType.STUDENT -> listOf(CardSubType.STUDENT_ID)
             CardType. EMPLOYEE -> listOf(CardSubType. EMPLOYEE_ID)
-            CardType. CUSTOM -> listOf(
-                CardSubType. GIFT_CARD, CardSubType.EVENT_PASS, CardSubType.HOTEL_KEY,
-                CardSubType.QR_CARD, CardSubType.CUSTOM
-            )
+            CardType.CUSTOM -> listOf(CardSubType.GIFT_CARD, CardSubType.CUSTOM)
         }
     }
 }

@@ -41,11 +41,6 @@ import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
-val appList = listOf(
-    "Amazon", "Apple", "ChatGPT", "Facebook", "GitHub", "Google", "Instagram",
-    "LinkedIn", "Microsoft", "Netflix", "Pinterest", "Reddit", "Snapchat",
-    "Spotify","TikTok", "X")
-
 fun String.capitalizeWords(delimiter: String = " ") =
     split(delimiter).joinToString(delimiter) { word ->
 
@@ -97,7 +92,7 @@ fun RecoveryKeyAlertDialog(
     val pinSharedPrefs: SharedPreferences = context.getSharedPreferences("MyPrefs", Context.MODE_PRIVATE)
     val recoveryKey = onBoardSharedPrefs.getString("RecoveryKey", "")
 
-    AlertDialog(
+    com.pass.hype.components.kit.HypeAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Restore PIN") },
         text = {
@@ -113,7 +108,7 @@ fun RecoveryKeyAlertDialog(
                         enteredRecoveryKey = it
                     },
                     label = { Text("Recovery Key") },
-                    textStyle = TextStyle(fontFamily = FontFamily(Font(R.font.password))),
+                    textStyle = TextStyle(fontFamily = com.pass.hype.ui.theme.PasswordFont),
                     visualTransformation = if (keyVisibility) VisualTransformation.None else PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     trailingIcon = {
@@ -127,6 +122,7 @@ fun RecoveryKeyAlertDialog(
                     },
                     isError = enteredRecoveryKey != recoveryKey,
                     singleLine = true,
+                    shape = androidx.compose.material3.MaterialTheme.shapes.large,
                     modifier = Modifier.fillMaxWidth()
                 )
             }

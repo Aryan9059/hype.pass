@@ -1,6 +1,5 @@
 package com.pass.hype.data.room.dao
 
-import androidx.lifecycle.LiveData
 import androidx. room.Dao
 import androidx.room. Query
 import androidx.room. Upsert
@@ -25,7 +24,7 @@ interface CardDao {
     suspend fun deleteAllCards()
 
     @Query("SELECT * FROM cards ORDER BY isPinned DESC, isFavorite DESC, updatedAt DESC")
-    fun getAllCards(): LiveData<List<Card>>
+    fun getAllCards(): Flow<List<Card>>
 
     @Query("SELECT * FROM cards ORDER BY isPinned DESC, isFavorite DESC, updatedAt DESC")
     fun getAllCardsFlow(): Flow<List<Card>>

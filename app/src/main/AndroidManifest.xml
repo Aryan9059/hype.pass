@@ -7,6 +7,14 @@
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <!-- Remove BIND_AUTOFILL_SERVICE from here - it's only for the service declaration -->
 
+    <!-- Lets us read the names and icons of launcher apps (no QUERY_ALL_PACKAGES needed) -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
     <application
         android:name=".HypePass"
         android:allowBackup="true"
@@ -61,12 +69,12 @@
         <activity
             android:name=".autofill.AutofillSelectionActivity"
             android:exported="false"
-            android:theme="@style/Theme.HypePass.Autofill"
+            android:theme="@style/Theme.HypePass.Autofill.Sheet"
             android:launchMode="singleTop"
             android:taskAffinity=""
             android:excludeFromRecents="true" />
 
-        <!-- Card Scan Activity (Stripe) -->
+        <!-- Card Scan Activity -->
         <activity
             android:name=".presentation.cards.CardScanActivity"
             android:exported="false"

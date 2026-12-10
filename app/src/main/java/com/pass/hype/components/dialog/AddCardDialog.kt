@@ -1,57 +1,49 @@
 package com.pass.hype.components.dialog
 
+import com.pass.hype.ui.icons.HypeIcons
+
 import android.Manifest
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DocumentScanner
-import androidx.compose.material.icons.filled.Photo
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,129 +54,109 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.core.graphics.toColorInt
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.offset
+import kotlin.math.roundToInt
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
-import coil.compose.AsyncImage
-import com.pass.hype.R
+import com.pass.hype.components.LocalImage
+import com.pass.hype.components.card.GenericCardBack
+import com.pass.hype.components.card.GenericCardDesign
+import com.pass.hype.components.kit.HypeBottomSheet
+import com.pass.hype.components.kit.HypeDropdownRow
+import com.pass.hype.components.kit.HypeListItem
+import com.pass.hype.ui.theme.GroupPosition
+import com.pass.hype.components.kit.HypeFullScreenDialog
+import com.pass.hype.components.kit.HypeOverflowMenu
+import com.pass.hype.components.kit.HypePrimaryButton
+import com.pass.hype.components.kit.HypeTonalButton
 import com.pass.hype.data.room.model.Card
 import com.pass.hype.data.room.model.CardNetwork
 import com.pass.hype.data.room.model.CardSubType
 import com.pass.hype.data.room.model.CardType
 import com.pass.hype.presentation.cards.CardScanActivity
 import com.pass.hype.utils.CardUtils
+import com.pass.hype.utils.GroupingTransformation
+import com.pass.hype.utils.formatDate
+import com.pass.hype.utils.numberFormat
+import androidx.compose.ui.text.input.VisualTransformation
 import java.io.File
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+/**
+ * Add / edit a card, as a full-screen dialog. Compose it only while it should show:
+ * it animates in on entry, and Save / ✕ / Back animate it out, then call [onDismiss].
+ */
 @Composable
 fun AddCardDialog(
-    isOpen: Boolean,
     existingCard: Card? = null,
     onDismiss: () -> Unit,
     onSave: (Card) -> Unit
 ) {
     val context = LocalContext.current
 
-    // --- Scan result state (must be before early return) ---
-    var scannedPan by remember { mutableStateOf("") }
-    var scannedExpiryMonth by remember { mutableStateOf("") }
-    var scannedExpiryYear by remember { mutableStateOf("") }
-    var scannedHolderName by remember { mutableStateOf("") }
+    // ---- Photo state ----
+    var frontPhotoUri by rememberSaveable { mutableStateOf(existingCard?.frontImageUri) }
+    var backPhotoUri by rememberSaveable { mutableStateOf(existingCard?.backImageUri) }
+    var pendingFile by remember { mutableStateOf<File?>(null) }
+    var cameraSide by rememberSaveable { mutableStateOf("front") }
 
-    // --- Photo state (before early return) ---
-    var frontPhotoUri by remember { mutableStateOf<String?>(null) }
-    var backPhotoUri by remember { mutableStateOf<String?>(null) }
-    var pendingFrontFile by remember { mutableStateOf<File?>(null) }
-    var pendingBackFile by remember { mutableStateOf<File?>(null) }
-    var cameraSide by remember { mutableStateOf("front") }
-
-    // Reset photo state when dialog opens for a different card
-    LaunchedEffect(isOpen, existingCard?.cardId) {
-        if (isOpen) {
-            frontPhotoUri = existingCard?.frontImageUri
-            backPhotoUri = existingCard?.backImageUri
-            scannedPan = ""
-            scannedExpiryMonth = ""
-            scannedExpiryYear = ""
-            scannedHolderName = ""
-        }
+    fun setPhoto(side: String, uri: String?) {
+        if (side == "front") frontPhotoUri = uri else backPhotoUri = uri
     }
 
-    // --- Activity result launchers (MUST be before early return) ---
-    val scanLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
+    val scanLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
-            result.data?.let { data ->
-                scannedPan         = data.getStringExtra(CardScanActivity.EXTRA_PAN) ?: ""
-                scannedExpiryMonth = data.getStringExtra(CardScanActivity.EXTRA_EXPIRY_MONTH) ?: ""
-                scannedExpiryYear  = data.getStringExtra(CardScanActivity.EXTRA_EXPIRY_YEAR) ?: ""
-                scannedHolderName  = data.getStringExtra(CardScanActivity.EXTRA_CARDHOLDER_NAME) ?: ""
-                // Auto-populate photos from the scanned document images
-                data.getStringExtra(CardScanActivity.EXTRA_FRONT_IMAGE_PATH)?.let { frontPhotoUri = it }
-                data.getStringExtra(CardScanActivity.EXTRA_BACK_IMAGE_PATH)?.let  { backPhotoUri  = it }
-            }
+            result.data?.getStringExtra(CardScanActivity.EXTRA_FRONT_IMAGE_PATH)?.let { frontPhotoUri = it }
+            result.data?.getStringExtra(CardScanActivity.EXTRA_BACK_IMAGE_PATH)?.let { backPhotoUri = it }
         }
     }
-
-    val cameraLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.TakePicture()
-    ) { success ->
-        if (success) {
-            if (cameraSide == "front") {
-                frontPhotoUri = pendingFrontFile?.absolutePath
-            } else {
-                backPhotoUri = pendingBackFile?.absolutePath
-            }
-        }
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
+        if (success) setPhoto(cameraSide, pendingFile?.absolutePath)
     }
-
-    val galleryLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
+    val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         uri?.let {
-            // Persist the permission so we can read it later
             try {
-                context.contentResolver.takePersistableUriPermission(
-                    it, Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
+                context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             } catch (_: Exception) {}
-            if (cameraSide == "front") frontPhotoUri = it.toString()
-            else backPhotoUri = it.toString()
+            setPhoto(cameraSide, it.toString())
         }
     }
-
-    val cameraPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) {
-            launchCamera(context, cameraSide, pendingFrontFile, pendingBackFile,
-                setFrontFile = { pendingFrontFile = it },
-                setBackFile = { pendingBackFile = it },
-                launch = { uri -> cameraLauncher.launch(uri) }
-            )
-        }
+    val startCamera = {
+        val file = newPhotoFile(context, cameraSide)
+        pendingFile = file
+        cameraLauncher.launch(FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file))
     }
-
-    // --- Early return when not open ---
-    if (!isOpen) return
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startCamera()
+    }
+    val openCamera: (String) -> Unit = { side ->
+        cameraSide = side
+        val hasPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        if (hasPerm) startCamera() else cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+    }
+    val openGallery: (String) -> Unit = { side ->
+        cameraSide = side
+        galleryLauncher.launch("image/*")
+    }
 
     // ---- Form state ----
     val isEditing = existingCard != null
-
     var cardName by rememberSaveable { mutableStateOf(existingCard?.cardName ?: "") }
     var selectedCardType by rememberSaveable { mutableStateOf(existingCard?.cardType ?: CardType.FINANCIAL) }
     var selectedSubType by rememberSaveable { mutableStateOf(existingCard?.cardSubType ?: CardSubType.DEBIT_CARD) }
@@ -198,487 +170,225 @@ fun AddCardDialog(
     var dateOfBirth by rememberSaveable { mutableStateOf(existingCard?.dateOfBirth ?: "") }
     var gender by rememberSaveable { mutableStateOf(existingCard?.gender ?: "") }
     var address by rememberSaveable { mutableStateOf(existingCard?.address ?: "") }
-    var fatherName by rememberSaveable { mutableStateOf(existingCard?.fatherName ?: "") }
     var issueDate by rememberSaveable { mutableStateOf(existingCard?.issueDate ?: "") }
     var validUntil by rememberSaveable { mutableStateOf(existingCard?.validUntil ?: "") }
     var authorityName by rememberSaveable { mutableStateOf(existingCard?.authorityName ?: "") }
-    var detectedNetwork by remember { mutableStateOf<CardNetwork?>(existingCard?.cardNetwork) }
+    var detectedNetwork by remember { mutableStateOf(existingCard?.cardNetwork) }
+    /** The side whose photo options are showing: "front", "back" or none. */
+    var baseColor by rememberSaveable { mutableStateOf(existingCard?.baseColor ?: CardUtils.getRandomCardColor()) }
+    var photoSheetSide by rememberSaveable { mutableStateOf<String?>(null) }
+    var showingBack by rememberSaveable { mutableStateOf(false) }
 
-    var typeExpanded by remember { mutableStateOf(false) }
-    var subTypeExpanded by remember { mutableStateOf(false) }
-
-    // Sync scan results into form fields (after variable declarations)
-    LaunchedEffect(scannedPan) {
-        if (scannedPan.isNotEmpty()) cardNumber = scannedPan
-    }
-    LaunchedEffect(scannedExpiryMonth) {
-        if (scannedExpiryMonth.isNotEmpty()) expiryMonth = scannedExpiryMonth
-    }
-    LaunchedEffect(scannedExpiryYear) {
-        if (scannedExpiryYear.isNotEmpty()) expiryYear = scannedExpiryYear.takeLast(2)
-    }
-    LaunchedEffect(scannedHolderName) {
-        if (scannedHolderName.isNotEmpty()) holderName = scannedHolderName
-    }
     LaunchedEffect(cardNumber) {
         if (selectedCardType == CardType.FINANCIAL && cardNumber.length >= 4) {
             detectedNetwork = CardUtils.detectCardNetwork(cardNumber)
         }
     }
-
-    val availableSubTypes = CardUtils.getSubTypesForType(selectedCardType)
-
+    // A card saved with a type no longer offered still lists it, so editing doesn't change it.
+    val availableCategories = (CardUtils.cardCategories + listOfNotNull(existingCard?.cardType)).distinct()
+    val availableSubTypes = (
+        CardUtils.getSubTypesForType(selectedCardType) +
+            listOfNotNull(existingCard?.takeIf { it.cardType == selectedCardType }?.cardSubType)
+        ).distinct()
     LaunchedEffect(selectedCardType) {
         if (!availableSubTypes.contains(selectedSubType)) {
             selectedSubType = availableSubTypes.firstOrNull() ?: CardSubType.CUSTOM
         }
     }
 
+    val isFinancial = selectedCardType == CardType.FINANCIAL
+    val format = numberFormat(selectedCardType, selectedSubType, detectedNetwork)
+    val cvvLength = if (detectedNetwork == CardNetwork.AMEX) 4 else 3
     val isValid = cardName.isNotBlank() && cardNumber.isNotBlank() && holderName.isNotBlank()
 
-    // ---- Dialog ----
-    Dialog(
+    fun buildCard() = Card(
+        cardId = existingCard?.cardId ?: 0,
+        cardName = cardName,
+        cardType = selectedCardType,
+        cardSubType = selectedSubType,
+        cardNumber = cardNumber,
+        cardNumberMasked = CardUtils.maskCardNumber(cardNumber),
+        holderName = holderName,
+        expiryDate = if (expiryMonth.isNotBlank() && expiryYear.isNotBlank()) "$expiryMonth/$expiryYear" else null,
+        cvv = cvv.ifBlank { null },
+        issuer = issuer.ifBlank { null },
+        cardNetwork = detectedNetwork,
+        dateOfBirth = dateOfBirth.ifBlank { null },
+        gender = gender.ifBlank { null },
+        address = address.ifBlank { null },
+        fatherName = existingCard?.fatherName,
+        issueDate = issueDate.ifBlank { null },
+        validUntil = validUntil.ifBlank { null },
+        authorityName = authorityName.ifBlank { null },
+        notes = notes,
+        baseColor = baseColor,
+        frontImageUri = frontPhotoUri,
+        backImageUri = backPhotoUri,
+        createdAt = existingCard?.createdAt ?: System.currentTimeMillis(),
+        updatedAt = System.currentTimeMillis()
+    )
+
+    HypeFullScreenDialog(
+        title = cardName.ifBlank { if (isEditing) "Edit card" else "Add card" },
         onDismissRequest = onDismiss,
-        properties = DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false)
-    ) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.background
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(16.dp)
-            ) {
-                // Header
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (isEditing) "Edit Card" else "Add Card",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold
+        bottomBar = { close ->
+            // Scan has the bar to itself until there's enough to save; then Save slides in beside it.
+            BoxWithConstraints {
+                val gap = 8.dp
+                val half = (maxWidth - gap) / 2
+                Row(Modifier.fillMaxWidth()) {
+                    HypeTonalButton(
+                        text = "Scan card",
+                        onClick = { scanLauncher.launch(Intent(context, CardScanActivity::class.java)) },
+                        modifier = Modifier.weight(1f).heightIn(min = 56.dp),
                     )
-                    IconButton(onClick = onDismiss) {
-                        Icon(imageVector = Icons.Default.Close, contentDescription = "Close")
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-
-                    // Circular Progress Header
-                    val filledFieldsCount = listOf(cardName, cardNumber, holderName).count { it.isNotBlank() } +
-                            (if (selectedCardType == CardType.FINANCIAL) listOf(expiryMonth, expiryYear, cvv).count { it.isNotBlank() } else 0)
-                    val totalFields = if (selectedCardType == CardType.FINANCIAL) 6 else 3
-                    val targetProgress = if (totalFields == 0) 0f else (filledFieldsCount.toFloat() / totalFields).coerceIn(0f, 1f)
-                    val animatedProgress = animateFloatAsState(
-                        targetValue = targetProgress,
-                        animationSpec = tween(durationMillis = 500),
-                        label = "Progress Animation"
-                    )
-
-                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Column {
-                            Icon(
-                                painter = painterResource(R.drawable.card),
-                                contentDescription = "Card Icon",
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .align(Alignment.CenterHorizontally),
-                            )
-                            Text(
-                                modifier = Modifier
-                                    .padding(top = 6.dp, bottom = 4.dp)
-                                    .align(Alignment.CenterHorizontally),
-                                text = if (targetProgress == 1f) "Complete" else "Incomplete",
-                                fontFamily = FontFamily(Font(R.font.password)),
-                                fontSize = 28.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                modifier = Modifier
-                                    .align(Alignment.CenterHorizontally)
-                                    .padding(bottom = 10.dp),
-                                text = "$filledFieldsCount / $totalFields fields",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(0.7f),
-                                fontSize = 14.sp
-                            )
-                        }
-                        CircularProgressIndicator(
-                            progress = { animatedProgress.value },
-                            strokeWidth = 12.dp,
-                            strokeCap = StrokeCap.Round,
-                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                            modifier = Modifier.size(200.dp),
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // ---- Scan with Stripe (financial cards only) ----
-                    androidx.compose.animation.AnimatedVisibility(visible = selectedCardType == CardType.FINANCIAL) {
-                        Button(
+                    AnimatedVisibility(
+                        visible = isValid,
+                        // Anchored by its start, so it slides in from the end instead of unrolling.
+                        enter = expandHorizontally(expandFrom = Alignment.Start) + fadeIn(),
+                        exit = shrinkHorizontally(shrinkTowards = Alignment.Start) + fadeOut(),
+                    ) {
+                        HypePrimaryButton(
+                            text = if (isEditing) "Update" else "Save",
                             onClick = {
-                                scanLauncher.launch(
-                                    Intent(context, CardScanActivity::class.java)
-                                )
+                                onSave(buildCard())
+                                close()
                             },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary
-                            )
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.DocumentScanner,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text("Scan Card — fills data & photo")
-                        }
-                    }
-
-                    // ---- Card Photo Section ----
-                    CardPhotoSection(
-                        label = "Front Photo",
-                        imageUri = frontPhotoUri,
-                        onCamera = {
-                            cameraSide = "front"
-                            val hasPerm = ContextCompat.checkSelfPermission(
-                                context, Manifest.permission.CAMERA
-                            ) == PackageManager.PERMISSION_GRANTED
-                            if (hasPerm) {
-                                launchCamera(context, "front", pendingFrontFile, pendingBackFile,
-                                    setFrontFile = { pendingFrontFile = it },
-                                    setBackFile = { pendingBackFile = it },
-                                    launch = { uri -> cameraLauncher.launch(uri) }
-                                )
-                            } else {
-                                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-                            }
-                        },
-                        onGallery = {
-                            cameraSide = "front"
-                            galleryLauncher.launch("image/*")
-                        },
-                        onClear = { frontPhotoUri = null }
-                    )
-
-                    CardPhotoSection(
-                        label = "Back Photo (optional)",
-                        imageUri = backPhotoUri,
-                        onCamera = {
-                            cameraSide = "back"
-                            val hasPerm = ContextCompat.checkSelfPermission(
-                                context, Manifest.permission.CAMERA
-                            ) == PackageManager.PERMISSION_GRANTED
-                            if (hasPerm) {
-                                launchCamera(context, "back", pendingFrontFile, pendingBackFile,
-                                    setFrontFile = { pendingFrontFile = it },
-                                    setBackFile = { pendingBackFile = it },
-                                    launch = { uri -> cameraLauncher.launch(uri) }
-                                )
-                            } else {
-                                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-                            }
-                        },
-                        onGallery = {
-                            cameraSide = "back"
-                            galleryLauncher.launch("image/*")
-                        },
-                        onClear = { backPhotoUri = null }
-                    )
-
-                    HorizontalDivider()
-
-                    // ---- Card Type ----
-                    Text(
-                        text = "Card Type",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        CardType.entries.forEach { type ->
-                            FilterChip(
-                                selected = selectedCardType == type,
-                                onClick = { selectedCardType = type },
-                                label = { Text(CardUtils.getCardTypeDisplayName(type)) }
-                            )
-                        }
-                    }
-
-                    // ---- Card Subtype ----
-                    ExposedDropdownMenuBox(
-                        expanded = subTypeExpanded,
-                        onExpandedChange = { subTypeExpanded = !subTypeExpanded }
-                    ) {
-                        OutlinedTextField(
-                            value = CardUtils.getCardSubTypeDisplayName(selectedSubType),
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text("Card Category") },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = subTypeExpanded) },
-                            modifier = Modifier.fillMaxWidth().menuAnchor(),
-                            shape = RoundedCornerShape(12.dp)
+                            modifier = Modifier.padding(start = gap).width(half),
                         )
-                        ExposedDropdownMenu(
-                            expanded = subTypeExpanded,
-                            onDismissRequest = { subTypeExpanded = false }
-                        ) {
-                            availableSubTypes.forEach { subType ->
-                                DropdownMenuItem(
-                                    text = { Text(CardUtils.getCardSubTypeDisplayName(subType)) },
-                                    onClick = {
-                                        selectedSubType = subType
-                                        subTypeExpanded = false
-                                    }
-                                )
-                            }
-                        }
                     }
+                }
+            }
+        },
+        actions = {
+            val side = if (showingBack) "back" else "front"
+            HypeOverflowMenu(
+                listOf<Pair<String, () -> Unit>>(
+                    (if (showingBack) "Show front" else "Show back") to { showingBack = !showingBack },
+                    "Add $side photo" to { photoSheetSide = side },
+                )
+            )
+        },
+        preview = { topInset ->
+            val typed = buildCard()
+            CardPreview(
+                // Placeholders stand in for what hasn't been typed yet.
+                card = typed.copy(
+                    holderName = holderName.ifBlank { "Your name" },
+                    cardNumberMasked = if (cardNumber.isBlank()) "•••• •••• •••• ••••" else typed.cardNumberMasked,
+                    validUntil = if (isFinancial) typed.expiryDate else typed.validUntil,
+                ),
+                front = frontPhotoUri,
+                back = backPhotoUri,
+                showingBack = showingBack,
+                onPickPhoto = { photoSheetSide = if (showingBack) "back" else "front" },
+                topInset = topInset,
+            )
+        },
+    ) {
+        Column {
+            HypeDropdownRow(
+                title = "Category",
+                selected = selectedCardType,
+                options = availableCategories,
+                label = { CardUtils.getCardTypeDisplayName(it) },
+                onSelect = { selectedCardType = it },
+            )
+            HypeDropdownRow(
+                title = "Type",
+                selected = selectedSubType,
+                options = availableSubTypes,
+                label = { CardUtils.getCardSubTypeDisplayName(it) },
+                onSelect = { selectedSubType = it },
+            )
+            CardColorRow(selected = baseColor, onSelect = { baseColor = it })
+        }
 
-                    // ---- Card Name ----
-                    OutlinedTextField(
-                        value = cardName,
-                        onValueChange = { cardName = it },
-                        label = { Text("Card Name / Nickname") },
-                        placeholder = { Text("e.g., My Savings Card") },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words)
-                    )
+        // ---- Details ----
+        Field(cardName, { cardName = it.take(30) }, "Card name / nickname", capitalization = KeyboardCapitalization.Words)
+        Field(
+            value = cardNumber,
+            onChange = {
+                // The network is known from the first digits, and it decides the length.
+                val network = if (isFinancial && it.length >= 4) CardUtils.detectCardNetwork(it) else detectedNetwork
+                cardNumber = numberFormat(selectedCardType, selectedSubType, network).clean(it)
+            },
+            label = when (selectedSubType) {
+                CardSubType.AADHAAR -> "Aadhaar number"
+                CardSubType.PAN -> "PAN number"
+                CardSubType.DRIVING_LICENSE -> "License number"
+                CardSubType.VOTER_ID -> "Voter ID"
+                CardSubType.PASSPORT -> "Passport number"
+                else -> "Card number"
+            },
+            keyboardType = if (format.digitsOnly) KeyboardType.Number else KeyboardType.Text,
+            capitalization = KeyboardCapitalization.Characters,
+            visualTransformation = GroupingTransformation(format.breaks),
+        )
+        Field(holderName, { holderName = it.take(if (isFinancial) 26 else 50) }, "Holder name", capitalization = KeyboardCapitalization.Words)
 
-                    // ---- Card Number ----
-                    OutlinedTextField(
-                        value = cardNumber,
-                        onValueChange = {
-                            cardNumber = it.filter { c -> c.isDigit() || c.isLetter() }.take(
-                                when (selectedSubType) {
-                                    CardSubType.AADHAAR -> 12
-                                    CardSubType.PAN -> 10
-                                    CardSubType.PASSPORT -> 8
-                                    else -> 19
-                                }
-                            )
+        AnimatedVisibility(visible = isFinancial) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Field(
+                        value = expiryMonth,
+                        onChange = {
+                            val f = it.filter(Char::isDigit).take(2)
+                            expiryMonth = if ((f.toIntOrNull() ?: 0) > 12) "12" else f
                         },
-                        label = {
-                            Text(
-                                when (selectedSubType) {
-                                    CardSubType.AADHAAR -> "Aadhaar Number"
-                                    CardSubType.PAN -> "PAN Number"
-                                    CardSubType.DRIVING_LICENSE -> "License Number"
-                                    CardSubType.VOTER_ID -> "Voter ID"
-                                    CardSubType.PASSPORT -> "Passport Number"
-                                    else -> "Card Number"
-                                }
-                            )
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = if (selectedCardType == CardType.FINANCIAL) KeyboardType.Number else KeyboardType.Text,
-                            capitalization = KeyboardCapitalization.Characters
-                        ),
-                        supportingText = {
-                            if (selectedCardType == CardType.FINANCIAL &&
-                                detectedNetwork != null && detectedNetwork != CardNetwork.UNKNOWN
-                            ) {
-                                Text("Detected: ${detectedNetwork?.name}")
-                            }
-                        }
+                        label = "MM", keyboardType = KeyboardType.Number, modifier = Modifier.weight(1f),
                     )
+                    Field(expiryYear, { expiryYear = it.filter(Char::isDigit).take(2) }, "YY",
+                        keyboardType = KeyboardType.Number, modifier = Modifier.weight(1f))
+                    Field(cvv, { cvv = it.filter(Char::isDigit).take(cvvLength) }, "CVV",
+                        keyboardType = KeyboardType.NumberPassword, modifier = Modifier.weight(1f))
+                }
+                Field(issuer, { issuer = it.take(30) }, "Issuing bank", capitalization = KeyboardCapitalization.Words)
+            }
+        }
 
-                    // ---- Holder Name ----
-                    OutlinedTextField(
-                        value = holderName,
-                        onValueChange = { holderName = it },
-                        label = { Text("Holder Name") },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words)
-                    )
-
-                    // ---- Financial Card Fields ----
-                    androidx.compose.animation.AnimatedVisibility(visible = selectedCardType == CardType.FINANCIAL) {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                OutlinedTextField(
-                                    value = expiryMonth,
-                                    onValueChange = {
-                                        val filtered = it.filter { c -> c.isDigit() }.take(2)
-                                        val month = filtered.toIntOrNull() ?: 0
-                                        expiryMonth = if (month > 12) "12" else filtered
-                                    },
-                                    label = { Text("MM") },
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(12.dp),
-                                    singleLine = true,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                                )
-                                OutlinedTextField(
-                                    value = expiryYear,
-                                    onValueChange = { expiryYear = it.filter { c -> c.isDigit() }.take(2) },
-                                    label = { Text("YY") },
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(12.dp),
-                                    singleLine = true,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                                )
-                                OutlinedTextField(
-                                    value = cvv,
-                                    onValueChange = { cvv = it.filter { c -> c.isDigit() }.take(4) },
-                                    label = { Text("CVV") },
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(12.dp),
-                                    singleLine = true,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                                )
-                            }
-                            OutlinedTextField(
-                                value = issuer,
-                                onValueChange = { issuer = it },
-                                label = { Text("Issuing Bank") },
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp),
-                                singleLine = true
-                            )
-                        }
+        AnimatedVisibility(visible = selectedCardType == CardType.GOVERNMENT_ID) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    DateField(dateOfBirth, { dateOfBirth = it }, "Date of birth", Modifier.weight(1f))
+                    Field(gender, { gender = it.take(12) }, "Gender", modifier = Modifier.weight(1f))
+                }
+                if (selectedSubType == CardSubType.AADHAAR) {
+                    Field(address, { address = it.take(150) }, "Address", singleLine = false)
+                }
+                if (selectedSubType == CardSubType.DRIVING_LICENSE || selectedSubType == CardSubType.PASSPORT) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        DateField(issueDate, { issueDate = it }, "Issue date", Modifier.weight(1f))
+                        DateField(validUntil, { validUntil = it }, "Valid until", Modifier.weight(1f))
                     }
+                    Field(authorityName, { authorityName = it.take(50) }, "Issuing authority")
+                }
+            }
+        }
 
-                    // ---- ID Card Fields ----
-                    androidx.compose.animation.AnimatedVisibility(visible = selectedCardType == CardType.GOVERNMENT_ID) {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                OutlinedTextField(
-                                    value = dateOfBirth,
-                                    onValueChange = { dateOfBirth = it },
-                                    label = { Text("Date of Birth") },
-                                    placeholder = { Text("DD/MM/YYYY") },
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(12.dp),
-                                    singleLine = true
-                                )
-                                OutlinedTextField(
-                                    value = gender,
-                                    onValueChange = { gender = it },
-                                    label = { Text("Gender") },
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(12.dp),
-                                    singleLine = true
-                                )
-                            }
-                            if (selectedSubType == CardSubType.AADHAAR) {
-                                OutlinedTextField(
-                                    value = address,
-                                    onValueChange = { address = it },
-                                    label = { Text("Address") },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(12.dp),
-                                    maxLines = 3
-                                )
-                            }
-                            if (selectedSubType == CardSubType.DRIVING_LICENSE || selectedSubType == CardSubType.PASSPORT) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    OutlinedTextField(
-                                        value = issueDate,
-                                        onValueChange = { issueDate = it },
-                                        label = { Text("Issue Date") },
-                                        modifier = Modifier.weight(1f),
-                                        shape = RoundedCornerShape(12.dp),
-                                        singleLine = true
-                                    )
-                                    OutlinedTextField(
-                                        value = validUntil,
-                                        onValueChange = { validUntil = it },
-                                        label = { Text("Valid Until") },
-                                        modifier = Modifier.weight(1f),
-                                        shape = RoundedCornerShape(12.dp),
-                                        singleLine = true
-                                    )
-                                }
-                                OutlinedTextField(
-                                    value = authorityName,
-                                    onValueChange = { authorityName = it },
-                                    label = { Text("Issuing Authority") },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(12.dp),
-                                    singleLine = true
-                                )
-                            }
-                        }
-                    }
+        Field(notes, { notes = it.take(200) }, "Notes (optional)", singleLine = false)
 
-                    // ---- Notes ----
-                    OutlinedTextField(
-                        value = notes,
-                        onValueChange = { notes = it },
-                        label = { Text("Notes (Optional)") },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        maxLines = 3
+        photoSheetSide?.let { side ->
+            val isFront = side == "front"
+            fun pick(action: () -> Unit) {
+                photoSheetSide = null
+                action()
+            }
+            HypeBottomSheet(
+                onDismissRequest = { photoSheetSide = null },
+                title = if (isFront) "Front of card" else "Back of card",
+            ) {
+                HypeListItem("Take photo", GroupPosition.Single, onClick = { pick { openCamera(side) } })
+                HypeListItem("Choose from gallery", GroupPosition.Single, onClick = { pick { openGallery(side) } })
+                if (isFinancial) {
+                    HypeListItem(
+                        "Scan front and back",
+                        GroupPosition.Single,
+                        onClick = { pick { scanLauncher.launch(Intent(context, CardScanActivity::class.java)) } },
                     )
                 }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Button(
-                    onClick = {
-                        val expiryDate = if (expiryMonth.isNotBlank() && expiryYear.isNotBlank()) {
-                            "$expiryMonth/$expiryYear"
-                        } else null
-
-                        onSave(
-                            Card(
-                                cardId = existingCard?.cardId ?: 0,
-                                cardName = cardName,
-                                cardType = selectedCardType,
-                                cardSubType = selectedSubType,
-                                cardNumber = cardNumber,
-                                cardNumberMasked = CardUtils.maskCardNumber(cardNumber),
-                                holderName = holderName,
-                                expiryDate = expiryDate,
-                                cvv = cvv.ifBlank { null },
-                                issuer = issuer.ifBlank { null },
-                                cardNetwork = detectedNetwork,
-                                dateOfBirth = dateOfBirth.ifBlank { null },
-                                gender = gender.ifBlank { null },
-                                address = address.ifBlank { null },
-                                fatherName = fatherName.ifBlank { null },
-                                issueDate = issueDate.ifBlank { null },
-                                validUntil = validUntil.ifBlank { null },
-                                authorityName = authorityName.ifBlank { null },
-                                notes = notes,
-                                baseColor = existingCard?.baseColor ?: CardUtils.getRandomCardColor(),
-                                frontImageUri = frontPhotoUri,
-                                backImageUri = backPhotoUri,
-                                createdAt = existingCard?.createdAt ?: System.currentTimeMillis(),
-                                updatedAt = System.currentTimeMillis()
-                            )
-                        )
-                    },
-                    enabled = isValid,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Text(if (isEditing) "Update" else "Save", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                if ((if (isFront) frontPhotoUri else backPhotoUri) != null) {
+                    HypeListItem("Remove photo", GroupPosition.Single, onClick = { pick { setPhoto(side, null) } })
                 }
             }
         }
@@ -686,104 +396,169 @@ fun AddCardDialog(
 }
 
 @Composable
-private fun CardPhotoSection(
+private fun Field(
+    value: String,
+    onChange: (String) -> Unit,
     label: String,
-    imageUri: String?,
-    onCamera: () -> Unit,
-    onGallery: () -> Unit,
-    onClear: () -> Unit
+    modifier: Modifier = Modifier.fillMaxWidth(),
+    placeholder: String? = null,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    singleLine: Boolean = true,
+    keyboardType: KeyboardType = KeyboardType.Text,
+    capitalization: KeyboardCapitalization = KeyboardCapitalization.None,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-            fontWeight = FontWeight.SemiBold
-        )
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        label = { Text(label) },
+        placeholder = placeholder?.let { { Text(it) } },
+        visualTransformation = visualTransformation,
+        modifier = modifier,
+        shape = MaterialTheme.shapes.large,
+        singleLine = singleLine,
+        maxLines = if (singleLine) 1 else 3,
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType, capitalization = capitalization),
+    )
+}
 
-        if (imageUri != null) {
-            // Show thumbnail with a remove button
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(2.5f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .border(
-                        1.dp,
-                        MaterialTheme.colorScheme.outlineVariant,
-                        RoundedCornerShape(12.dp)
-                    )
-            ) {
-                AsyncImage(
-                    model = imageUri.toImageModel(),
-                    contentDescription = label,
+/**
+ * One side of the card filling the whole preview: its photo, or else the drawn card. Tapping it
+ * sets that side's photo.
+ */
+@Composable
+private fun CardPreview(
+    card: Card,
+    front: String?,
+    back: String?,
+    showingBack: Boolean,
+    onPickPhoto: () -> Unit,
+    topInset: () -> Float,
+) {
+    val turn by animateFloatAsState(
+        targetValue = if (showingBack) 180f else 0f,
+        animationSpec = tween(450),
+        label = "card turn",
+    )
+    // Past halfway the other side is facing us.
+    val backFacing = turn > 90f
+    val side = if (backFacing) "Back" else "Front"
+    val imageUri = if (backFacing) back else front
+    var showNumber by rememberSaveable { mutableStateOf(false) }
+    // Keeps the text clear of the title row as the card slides up behind it.
+    val belowTitle = Modifier.layout { measurable, constraints ->
+        val inset = topInset().roundToInt()
+        val placeable = measurable.measure(constraints.offset(vertical = -inset))
+        layout(placeable.width, placeable.height + inset) { placeable.place(0, inset) }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    // The back is turned a further half so it isn't mirrored.
+                    rotationY = if (backFacing) turn - 180f else turn
+                    cameraDistance = 12f * density
+                }
+                .clickable(onClickLabel = "Set $side photo", onClick = onPickPhoto),
+        ) {
+            when {
+                imageUri != null -> LocalImage(
+                    source = imageUri,
+                    contentDescription = "$side of card",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.matchParentSize()
                 )
-                // Remove button
-                IconButton(
-                    onClick = onClear,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(4.dp)
-                        .size(28.dp)
-                        .background(Color.Black.copy(alpha = 0.5f), shape = RoundedCornerShape(50))
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Remove photo",
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
+                backFacing -> GenericCardBack(
+                    card = card,
+                    modifier = Modifier.fillMaxSize(),
+                    shape = RectangleShape,
+                    contentModifier = belowTitle,
+                )
+                else -> GenericCardDesign(
+                    card = card,
+                    showFullNumber = showNumber,
+                    onToggleVisibility = { showNumber = !showNumber },
+                    modifier = Modifier.fillMaxSize(),
+                    shape = RectangleShape,
+                    contentModifier = belowTitle,
+                )
             }
-        } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(
-                    onClick = onCamera,
-                    modifier = Modifier.weight(1f)
+        }
+        // Darkens the top of a light photo, so the title stays readable over it.
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(120.dp)
+                .graphicsLayer { alpha = if (topInset() > 0f) 1f else 0f }
+                .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.45f), Color.Transparent)))
+        )
+    }
+}
+
+/** A DD/MM/YYYY field: only digits are typed, the slashes appear by themselves. */
+@Composable
+private fun DateField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier) {
+    Field(
+        value = value.filter(Char::isDigit).take(8),
+        onChange = { onChange(formatDate(it)) },
+        label = label,
+        placeholder = "DD/MM/YYYY",
+        keyboardType = KeyboardType.Number,
+        visualTransformation = GroupingTransformation(listOf(2, 4), separator = '/'),
+        modifier = modifier,
+    )
+}
+
+/** The drawn card's colour: a row of swatches, the current one ticked. */
+@Composable
+private fun CardColorRow(selected: String, onSelect: (String) -> Unit) {
+    val haptics = LocalHapticFeedback.current
+    // A card saved with a colour outside the palette still shows it, first.
+    val options = if (selected in CardUtils.cardColors) CardUtils.cardColors else listOf(selected) + CardUtils.cardColors
+
+    Column(Modifier.padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            "Card colour",
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = 12.dp),
+        )
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            items(options) { hex ->
+                val color = runCatching { Color(hex.toColorInt()) }.getOrDefault(Color.Gray)
+                val isSelected = hex == selected
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(color)
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                        .selectable(selected = isSelected, role = Role.RadioButton) {
+                            haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                            onSelect(hex)
+                        }
+                        .semantics { contentDescription = "Card colour $hex" },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.CameraAlt,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text("Camera")
-                }
-                FilledTonalButton(
-                    onClick = onGallery,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Photo,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text("Gallery")
+                    if (isSelected) {
+                        Icon(
+                            HypeIcons.Check,
+                            contentDescription = null,
+                            tint = if (color.luminance() > 0.5f) Color.Black else Color.White,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
                 }
             }
         }
     }
 }
 
-private fun String.toImageModel(): Any {
-    return if (startsWith("content://")) Uri.parse(this) else File(this)
-}
-
-private fun launchCamera(
-    context: android.content.Context,
-    side: String,
-    currentFrontFile: File?,
-    currentBackFile: File?,
-    setFrontFile: (File) -> Unit,
-    setBackFile: (File) -> Unit,
-    launch: (Uri) -> Unit
-) {
-    val storageDir = File(context.filesDir, "card_photos").also { it.mkdirs() }
-    val photoFile = File(storageDir, "${side}_${System.currentTimeMillis()}.jpg")
-    if (side == "front") setFrontFile(photoFile) else setBackFile(photoFile)
-    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", photoFile)
-    launch(uri)
+private fun newPhotoFile(context: Context, side: String): File {
+    val dir = File(context.filesDir, "card_photos").also { it.mkdirs() }
+    return File(dir, "${side}_${System.currentTimeMillis()}.jpg")
 }

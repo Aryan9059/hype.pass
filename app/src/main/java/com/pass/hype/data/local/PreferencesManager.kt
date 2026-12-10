@@ -24,7 +24,14 @@ class PreferencesManager(context: Context) {
         get() = onBoardPrefs. getString(KEY_IS_USER_NEW, null) == null
 
     fun updatePin(newPin: String) {
-        pinPrefs.edit { putString(KEY_STORED_VALUE, newPin) }
+        pinPrefs.edit {
+            putString(KEY_STORED_VALUE, newPin)
+            putInt(KEY_PIN_LENGTH, newPin.length)
+        }
+    }
+
+    fun setFingerprintEnabled(enabled: Boolean) {
+        pinPrefs.edit { putBoolean(KEY_FINGERPRINT_ENABLED, enabled) }
     }
 
     fun setUserOnboarded() {

@@ -1,15 +1,7 @@
 package com.pass.hype.navigation
 
-import androidx.compose.animation.AnimatedContentTransitionScope
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -17,11 +9,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
+import com.pass.hype.components.kit.HypeMotion
+import com.pass.hype.data.local.PreferencesManager
 import com.pass.hype.data.room.model.Passwords
 import com.pass.hype.presentation.biometric.BiometricScreen
 import com.pass.hype.presentation.boarding.OnBoardPinScreen
@@ -30,10 +25,11 @@ import com.pass.hype.presentation.cards.CardViewModel
 import com.pass.hype.presentation.home.HomeScreen
 import com.pass.hype.presentation.passwords.AddPasswordScreen
 import com.pass.hype.presentation.passwords.PasswordViewModel
+import com.pass.hype.presentation.settings.ChangePinScreen
+import com.pass.hype.presentation.settings.ConfirmPinScreen
+import com.pass.hype.presentation.settings.LookAndFeelScreen
 import com.pass.hype.presentation.settings.SettingsScreen
-
-private const val ANIMATION_DURATION = 400
-private const val FADE_DURATION = 200
+import com.pass.hype.presentation.settings.backup.BackupScreen
 
 @Composable
 fun NavGraph(
@@ -45,79 +41,29 @@ fun NavGraph(
     pinLength: Int,
     storedPin: String,
     isFingerprintEnabled: Boolean,
-    onBioScreenEntered: () -> Unit,
     onOnBoardingClicked: () -> Unit
 ) {
     NavHost(
         navController = navController,
         startDestination = startDestination,
-        modifier = Modifier.background(MaterialTheme.colorScheme.background)
+        modifier = Modifier.background(MaterialTheme.colorScheme.surface),
+        // Defaults: top-level routes cross-fade.
+        enterTransition = HypeMotion.fadeEnter,
+        exitTransition = HypeMotion.fadeExit,
+        popEnterTransition = HypeMotion.fadeEnter,
+        popExitTransition = HypeMotion.fadeExit,
     ) {
-        // --- 1. PIN Screen ---
-        composable(
-            route = Screen.PinScreen.route,
-            enterTransition = {
-                slideIntoContainer(
-                    AnimatedContentTransitionScope.SlideDirection.Left,
-                    tween(ANIMATION_DURATION)
-                )
-            },
-            exitTransition = {
-                slideOutOfContainer(
-                    AnimatedContentTransitionScope.SlideDirection.Left,
-                    tween(ANIMATION_DURATION)
-                )
-            },
-            popEnterTransition = {
-                slideIntoContainer(
-                    AnimatedContentTransitionScope. SlideDirection.Right,
-                    tween(ANIMATION_DURATION)
-                )
-            },
-            popExitTransition = {
-                slideOutOfContainer(
-                    AnimatedContentTransitionScope. SlideDirection.Right,
-                    tween(ANIMATION_DURATION)
-                )
-            }
-        ) {
-            OnBoardPinScreen(navController)
+        composable(Screen.PinScreen.route) { OnBoardPinScreen(navController) }
+
+        composable(Screen.OnBoarding.route) {
+            OnBoarding(onClicked = onOnBoardingClicked, isBoarding = isBoarding)
         }
 
-        // --- 2. Onboarding ---
-        composable(
-            route = Screen.OnBoarding. route,
-            exitTransition = {
-                slideOutOfContainer(
-                    AnimatedContentTransitionScope.SlideDirection. Left,
-                    tween(ANIMATION_DURATION)
-                ) + fadeOut(tween(ANIMATION_DURATION))
-            }
-        ) {
-            Scaffold { paddingValues ->
-                OnBoarding(
-                    modifier = Modifier.padding(paddingValues),
-                    onClicked = onOnBoardingClicked,
-                    isBoarding = isBoarding
-                )
-            }
-        }
-
-        // --- 3. Main Screen (Home) ---
         composable(
             route = Screen.MainScreen.route,
-            enterTransition = {
-                slideIntoContainer(
-                    AnimatedContentTransitionScope.SlideDirection.Left,
-                    tween(ANIMATION_DURATION)
-                )
-            },
-            popEnterTransition = {
-                fadeIn(tween(ANIMATION_DURATION))
-            },
-            exitTransition = {
-                fadeOut(tween(ANIMATION_DURATION))
-            }
+            // Home stays put underneath: pages fade over it and off it again.
+            exitTransition = HypeMotion.stayExit,
+            popEnterTransition = HypeMotion.stayEnter,
         ) {
             HomeScreen(
                 navController = navController,
@@ -126,33 +72,11 @@ fun NavGraph(
             )
         }
 
-        // --- 4. Add Password ---
+        // Editors rise over home.
         composable(
             route = Screen.AddPassword.route,
-            enterTransition = {
-                scaleIn(
-                    initialScale = 0.8f,
-                    animationSpec = tween(ANIMATION_DURATION)
-                ) + fadeIn(animationSpec = tween(ANIMATION_DURATION))
-            },
-            exitTransition = {
-                scaleOut(
-                    targetScale = 0.8f,
-                    animationSpec = tween(ANIMATION_DURATION)
-                ) + fadeOut(animationSpec = tween(ANIMATION_DURATION))
-            },
-            popEnterTransition = {
-                scaleIn(
-                    initialScale = 0.8f,
-                    animationSpec = tween(ANIMATION_DURATION)
-                ) + fadeIn(animationSpec = tween(ANIMATION_DURATION))
-            },
-            popExitTransition = {
-                scaleOut(
-                    targetScale = 0.8f,
-                    animationSpec = tween(ANIMATION_DURATION)
-                ) + fadeOut(animationSpec = tween(ANIMATION_DURATION))
-            }
+            enterTransition = HypeMotion.rootEnter,
+            popExitTransition = HypeMotion.rootExit,
         ) {
             AddPasswordScreen(
                 existingPassword = null,
@@ -160,60 +84,21 @@ fun NavGraph(
                     passwordViewModel.addPassword(password)
                     navController.popBackStack()
                 },
-                onBack = {
-                    navController.popBackStack()
-                }
+                onBack = { navController.popBackStack() }
             )
         }
 
-        // --- 5. Edit Password ---
         composable(
-            route = Screen.EditPassword. route,
-            arguments = listOf(
-                navArgument("passwordId") {
-                    type = NavType.IntType
-                }
-            ),
-            enterTransition = {
-                scaleIn(
-                    initialScale = 0.8f,
-                    animationSpec = tween(ANIMATION_DURATION)
-                ) + fadeIn(animationSpec = tween(ANIMATION_DURATION))
-            },
-            exitTransition = {
-                scaleOut(
-                    targetScale = 0.8f,
-                    animationSpec = tween(ANIMATION_DURATION)
-                ) + fadeOut(animationSpec = tween(ANIMATION_DURATION))
-            },
-            popEnterTransition = {
-                scaleIn(
-                    initialScale = 0.8f,
-                    animationSpec = tween(ANIMATION_DURATION)
-                ) + fadeIn(animationSpec = tween(ANIMATION_DURATION))
-            },
-            popExitTransition = {
-                scaleOut(
-                    targetScale = 0.8f,
-                    animationSpec = tween(ANIMATION_DURATION)
-                ) + fadeOut(animationSpec = tween(ANIMATION_DURATION))
-            }
+            route = Screen.EditPassword.route,
+            arguments = listOf(navArgument("passwordId") { type = NavType.IntType }),
+            enterTransition = HypeMotion.rootEnter,
+            popExitTransition = HypeMotion.rootExit,
         ) { backStackEntry ->
             val passwordId = backStackEntry.arguments?.getInt("passwordId") ?: return@composable
-
-            // Find password from the list
             var password by remember { mutableStateOf<Passwords?>(null) }
-
-            LaunchedEffect(passwordId) {
-                password = passwordViewModel.getPasswordById(passwordId)
-            }
-
-            // Also try to get from the current list as fallback
-            val passwordFromList = passwordViewModel.passwordsList.value?. find {
-                it.passwordId == passwordId
-            }
-
-            val finalPassword = password ?:  passwordFromList
+            LaunchedEffect(passwordId) { password = passwordViewModel.getPasswordById(passwordId) }
+            val passwordFromList = passwordViewModel.passwordsList.value.find { it.passwordId == passwordId }
+            val finalPassword = password ?: passwordFromList
 
             if (finalPassword != null) {
                 AddPasswordScreen(
@@ -222,24 +107,12 @@ fun NavGraph(
                         passwordViewModel.updatePassword(updatedPassword)
                         navController.popBackStack()
                     },
-                    onBack = {
-                        navController. popBackStack()
-                    }
+                    onBack = { navController.popBackStack() }
                 )
             }
         }
 
-        // --- 6. Biometric Screen ---
-        composable(
-            route = Screen. BioScreen.route,
-            exitTransition = {
-                slideOutOfContainer(
-                    AnimatedContentTransitionScope.SlideDirection. Left,
-                    tween(ANIMATION_DURATION)
-                )
-            }
-        ) {
-            onBioScreenEntered()
+        composable(Screen.BioScreen.route) {
             BiometricScreen(
                 length = pinLength,
                 correctPin = storedPin,
@@ -248,24 +121,73 @@ fun NavGraph(
             )
         }
 
+        // Settings rises over home; between settings pages it is a fade-through.
         composable(
             route = Screen.Settings.route,
-            enterTransition = {
-                slideIntoContainer(
-                    AnimatedContentTransitionScope.SlideDirection.Left,
-                    tween(ANIMATION_DURATION)
-                )
-            },
-            exitTransition = {
-                slideOutOfContainer(
-                    AnimatedContentTransitionScope.SlideDirection.Right,
-                    tween(ANIMATION_DURATION)
-                )
-            }
+            enterTransition = HypeMotion.rootEnter,
+            exitTransition = HypeMotion.pageExit,
+            popEnterTransition = HypeMotion.pageEnter,
+            popExitTransition = HypeMotion.rootExit,
         ) {
-            Scaffold { paddingValues ->
-                SettingsScreen(modifier = Modifier.padding(paddingValues))
-            }
+            val context = LocalContext.current
+            SettingsScreen(
+                onBack = { navController.popBackStack() },
+                onOpenLookAndFeel = { navController.navigate(Screen.LookAndFeel.route) },
+                onOpenBackup = {
+                    // Backups ask for the PIN first, when there is one.
+                    val locked = PreferencesManager(context).storedPin.isNotEmpty()
+                    val route = if (locked) Screen.UnlockBackup.route else Screen.Backup.route
+                    navController.navigate(route) { launchSingleTop = true }
+                },
+                onOpenChangePin = {
+                    navController.navigate(Screen.ChangePin.route) { launchSingleTop = true }
+                },
+            )
+        }
+
+        composable(
+            route = Screen.UnlockBackup.route,
+            enterTransition = HypeMotion.pageEnter,
+            exitTransition = HypeMotion.pageExit,
+            popExitTransition = HypeMotion.pageExit,
+        ) {
+            ConfirmPinScreen(
+                reason = "Needed to open your backups",
+                onConfirmed = {
+                    // Replaces this page, so Back from backups returns to settings.
+                    navController.navigate(Screen.Backup.route) {
+                        popUpTo(Screen.UnlockBackup.route) { inclusive = true }
+                    }
+                },
+                onBack = { navController.popBackStack() },
+            )
+        }
+
+        composable(
+            route = Screen.ChangePin.route,
+            enterTransition = HypeMotion.pageEnter,
+            popExitTransition = HypeMotion.pageExit,
+        ) {
+            ChangePinScreen(
+                onDone = { navController.popBackStack() },
+                onBack = { navController.popBackStack() },
+            )
+        }
+
+        composable(
+            route = Screen.LookAndFeel.route,
+            enterTransition = HypeMotion.pageEnter,
+            popExitTransition = HypeMotion.pageExit,
+        ) {
+            LookAndFeelScreen(onBack = { navController.popBackStack() })
+        }
+
+        composable(
+            route = Screen.Backup.route,
+            enterTransition = HypeMotion.pageEnter,
+            popExitTransition = HypeMotion.pageExit,
+        ) {
+            BackupScreen(onBack = { navController.popBackStack() })
         }
     }
 }

@@ -7,7 +7,10 @@ data class BackupData(
     val version: Int = 2, // Updated version for new card format
     val createdAt: Long = System.currentTimeMillis(),
     val passwords: List<PasswordBackup>,
-    val cards:  List<CardBackup>
+    val cards:  List<CardBackup>,
+    // What was chosen when it was made; older backups hold both.
+    val includesPasswords: Boolean = true,
+    val includesCards: Boolean = true
 )
 
 @Serializable

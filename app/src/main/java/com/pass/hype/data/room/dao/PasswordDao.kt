@@ -1,6 +1,5 @@
 package com.pass.hype.data.room.dao
 
-import androidx.lifecycle.LiveData
 import androidx.room.Dao
 import androidx.room.Query
 import androidx.room.Upsert
@@ -23,7 +22,7 @@ interface PasswordDao {
     suspend fun deleteAllPasswords()
 
     @Query("SELECT * FROM Passwords")
-    fun getAllPasswords(): LiveData<List<Passwords>>
+    fun getAllPasswords(): Flow<List<Passwords>>
 
     @Query("SELECT * FROM Passwords WHERE appName LIKE '%' || :searchQuery || '%'")
     fun searchUsersByName(searchQuery: String): Flow<List<Passwords>>
