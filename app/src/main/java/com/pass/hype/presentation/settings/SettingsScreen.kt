@@ -24,7 +24,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.pass.hype.R
-import com.pass.hype.components.dialog.ConfirmPinDialog
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Surface
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.pass.hype.components.kit.HypeCollapsingPage
 import com.pass.hype.components.kit.HypeLinkRow
 import com.pass.hype.components.kit.HypeListItem
@@ -33,14 +36,15 @@ import com.pass.hype.components.kit.HypeSectionDivider
 import com.pass.hype.components.kit.HypeSwitchItem
 import com.pass.hype.components.settings.AutofillSettingsTile
 import com.pass.hype.data.local.PreferencesManager
+import com.pass.hype.data.trash.TRASH_DAYS
 import com.pass.hype.ui.theme.GroupPosition
-import com.pass.hype.utils.RecoveryKeyAlertDialog
 
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
     onOpenLookAndFeel: () -> Unit,
     onOpenBackup: () -> Unit,
+    onOpenTrash: () -> Unit,
     onOpenChangePin: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -51,7 +55,7 @@ fun SettingsScreen(
 
     var fingerprintEnabled by remember { mutableStateOf(prefsManager.isFingerprintEnabled) }
 
-    var showRecoveryDialog by rememberSaveable { mutableStateOf(false) }
+    var showForgotPin by rememberSaveable { mutableStateOf(false) }
 
     // Sensitive settings ask for the PIN first; this holds what to do once it's right.
     var afterPin by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -67,19 +71,26 @@ fun SettingsScreen(
 
     // ---- Dialogs ----
     afterPin?.let { action ->
-        ConfirmPinDialog(
-            storedPin = pinStored,
-            reason = pinReason,
-            onConfirmed = {
-                afterPin = null
-                action()
-            },
+        // The same keypad page that guards backups, over the whole screen.
+        Dialog(
             onDismissRequest = { afterPin = null },
-        )
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        ) {
+            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+                ConfirmPinScreen(
+                    reason = pinReason,
+                    onConfirmed = {
+                        afterPin = null
+                        action()
+                    },
+                    onBack = { afterPin = null },
+                )
+            }
+        }
     }
 
-    if (showRecoveryDialog) {
-        RecoveryKeyAlertDialog(context) { showRecoveryDialog = false }
+    if (showForgotPin) {
+        ForgotPinFlow(onDismiss = { showForgotPin = false })
     }
 
     // ---- Page ----
@@ -94,6 +105,11 @@ fun SettingsScreen(
             title = "Backup & restore",
             summary = "Save your passwords and cards, or bring them back",
             onClick = onOpenBackup,
+        )
+        HypeOpenRow(
+            title = "Trash",
+            summary = "Restore what you deleted in the last $TRASH_DAYS days",
+            onClick = onOpenTrash,
         )
 
         HypeSectionDivider()
@@ -117,9 +133,9 @@ fun SettingsScreen(
         )
         HypeListItem(
             headline = "Forgot PIN",
-            supporting = "Reset your PIN with the recovery key",
+            supporting = "Set a new one using your phone's screen lock",
             position = GroupPosition.Last,
-            onClick = { showRecoveryDialog = true },
+            onClick = { showForgotPin = true },
         )
         HypeSectionDivider()
         HypeLinkRow(

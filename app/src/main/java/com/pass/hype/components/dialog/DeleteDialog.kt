@@ -2,6 +2,7 @@ package com.pass.hype.components.dialog
 
 import androidx.compose.runtime.Composable
 import com.pass.hype.components.kit.HypeAlertDialog
+import com.pass.hype.data.trash.TRASH_DAYS
 
 @Composable
 fun DeleteDialog(
@@ -14,7 +15,7 @@ fun DeleteDialog(
         HypeAlertDialog(
             onDismissRequest = onDismissRequest,
             title = "Delete $item?",
-            text = "This ${item.lowercase()} will be removed for good. This can't be undone.",
+            text = "This ${item.lowercase()} will be moved to Trash and deleted for good after $TRASH_DAYS days.",
             confirmLabel = "Delete",
             onConfirm = onDelete,
             destructive = true,

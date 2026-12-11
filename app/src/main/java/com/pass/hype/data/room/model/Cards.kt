@@ -56,7 +56,10 @@ data class Card(
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt:  Long = System.currentTimeMillis(),
     val lastAccessedAt: Long?  = null,
-    val accessCount: Int = 0
+    val accessCount: Int = 0,
+
+    /** When it was moved to Trash; null while it's in use. */
+    val deletedAt: Long? = null
 )
 
 enum class CardType {

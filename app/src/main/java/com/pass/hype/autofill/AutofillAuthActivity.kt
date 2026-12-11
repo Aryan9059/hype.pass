@@ -23,7 +23,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
@@ -32,7 +31,7 @@ import com.pass.hype.autofill.model.AutofillTarget
 import com.pass.hype.components.pin.PinPadAction
 import com.pass.hype.components.pin.PinPage
 import com.pass.hype.ui.theme.HypepassTheme
-import com.pass.hype.utils.RecoveryKeyAlertDialog
+import com.pass.hype.presentation.settings.ForgotPinFlow
 
 /**
  * PIN / biometric unlock, opened from the "Unlock HypePass" autofill entry.
@@ -145,11 +144,16 @@ private fun AuthScreen(
 ) {
     var enteredPin by remember { mutableStateOf("") }
     var wrongAttempts by remember { mutableIntStateOf(0) }
-    var showRecoveryDialog by remember { mutableStateOf(false) }
-    val context = LocalContext.current
+    var showForgotPin by remember { mutableStateOf(false) }
 
-    if (showRecoveryDialog) {
-        RecoveryKeyAlertDialog(context) { showRecoveryDialog = false }
+    if (showForgotPin) {
+        ForgotPinFlow(
+            onDismiss = { showForgotPin = false },
+            onReset = {
+                showForgotPin = false
+                onPinSuccess()
+            },
+        )
     }
 
     PinPage(
@@ -181,7 +185,7 @@ private fun AuthScreen(
         onBack = onCancel,
         footer = {
             Spacer(Modifier.height(16.dp))
-            TextButton(onClick = { showRecoveryDialog = true }, shapes = ButtonDefaults.shapes()) {
+            TextButton(onClick = { showForgotPin = true }, shapes = ButtonDefaults.shapes()) {
                 Text("Forgot PIN?")
             }
         },

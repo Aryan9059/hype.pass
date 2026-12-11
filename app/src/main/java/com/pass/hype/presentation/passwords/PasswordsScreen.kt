@@ -1,5 +1,10 @@
 package com.pass.hype.presentation.passwords
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -8,7 +13,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,6 +30,7 @@ import com.pass.hype.components.EmptyScreen
 import com.pass.hype.components.dialog.DeleteDialog
 import com.pass.hype.components.kit.HypeSearchOverlay
 import com.pass.hype.components.password.PasswordItem
+import com.pass.hype.components.password.PasswordScoreCard
 import com.pass.hype.components.password.SwipeToDeleteContainer
 import com.pass.hype.data.room.model.Passwords
 import com.pass.hype.presentation.home.FloatingBarClearance
@@ -32,6 +41,7 @@ fun PasswordsScreen(
     modifier: Modifier = Modifier,
     viewModel: PasswordViewModel,
     topPadding: Dp,
+    showScore: Boolean,
     onEditPassword: (Passwords) -> Unit
 ) {
     val passwordList by viewModel.passwordsList.collectAsState()
@@ -39,6 +49,16 @@ fun PasswordsScreen(
         passwordList.sortedByDescending { it.editTime.toLongOrNull() ?: 0L }
     }
     val askDelete = rememberDeletePassword(viewModel)
+    val expandedId = rememberSaveable { mutableStateOf<Int?>(null) }
+    val listState = rememberLazyListState()
+
+    // Opening the score brings it into view.
+    var scoreWasShown by remember { mutableStateOf(showScore) }
+    LaunchedEffect(showScore) {
+        val opened = showScore && !scoreWasShown
+        scoreWasShown = showScore
+        if (opened) listState.animateScrollToItem(0)
+    }
 
     if (passwords.isEmpty()) {
         Box(modifier.fillMaxSize().padding(top = topPadding)) {
@@ -50,13 +70,25 @@ fun PasswordsScreen(
     } else {
         LazyColumn(
             modifier = modifier.fillMaxSize(),
+            state = listState,
             contentPadding = PaddingValues(
-                start = 12.dp, end = 12.dp, top = topPadding, bottom = FloatingBarClearance,
+                // Less the gap that follows the score's slot, which is empty while it's closed.
+                start = 12.dp, end = 12.dp, top = topPadding - 10.dp, bottom = FloatingBarClearance,
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            // Always here, so opening it pushes the list down rather than appearing above it.
+            item(key = "score") {
+                AnimatedVisibility(
+                    visible = showScore,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut(),
+                ) {
+                    PasswordScoreCard(passwordList)
+                }
+            }
             // No swipe to delete here: a sideways swipe changes page.
-            passwordItems(passwords, viewModel, onEditPassword, askDelete, swipeToDelete = false)
+            passwordItems(passwords, viewModel, expandedId, onEditPassword, askDelete, swipeToDelete = false)
         }
     }
 }
@@ -72,6 +104,7 @@ fun PasswordSearch(
     val passwordList by viewModel.passwordsList.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
     val askDelete = rememberDeletePassword(viewModel)
+    val expandedId = rememberSaveable { mutableStateOf<Int?>(null) }
 
     val text = query.trim()
     val results = if (text.isEmpty()) emptyList() else passwordList.filter {
@@ -93,7 +126,7 @@ fun PasswordSearch(
                 )
             }
         }
-        passwordItems(results, viewModel, onEditPassword, askDelete, swipeToDelete = true)
+        passwordItems(results, viewModel, expandedId, onEditPassword, askDelete, swipeToDelete = true)
     }
 }
 
@@ -116,6 +149,8 @@ private fun rememberDeletePassword(viewModel: PasswordViewModel): (Int) -> Unit 
 private fun LazyListScope.passwordItems(
     passwords: List<Passwords>,
     viewModel: PasswordViewModel,
+    /** The one open row, if any. */
+    expandedId: MutableState<Int?>,
     onEdit: (Passwords) -> Unit,
     onDelete: (Int) -> Unit,
     swipeToDelete: Boolean
@@ -124,6 +159,10 @@ private fun LazyListScope.passwordItems(
         val row: @Composable () -> Unit = {
             PasswordItem(
                 item = password,
+                expanded = expandedId.value == password.passwordId,
+                onToggle = {
+                    expandedId.value = password.passwordId.takeIf { it != expandedId.value }
+                },
                 onEdit = onEdit,
                 onDelete = onDelete,
                 modifier = Modifier.animateItem()

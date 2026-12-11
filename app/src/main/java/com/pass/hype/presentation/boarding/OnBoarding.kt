@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,7 +32,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pass.hype.R
 import com.pass.hype.components.kit.HypePrimaryButton
-import com.pass.hype.ui.theme.PasswordFont
 
 /**
  * First-run welcome. The background illustration is light, so the text stays dark
@@ -76,7 +76,6 @@ fun OnBoarding(onClicked: () -> Unit, isBoarding: Boolean, modifier: Modifier = 
                 fontSize = 48.sp,
                 lineHeight = 56.sp,
                 fontWeight = FontWeight.Bold,
-                fontFamily = PasswordFont,
             )
         }
         Rise(2) {
@@ -88,7 +87,13 @@ fun OnBoarding(onClicked: () -> Unit, isBoarding: Boolean, modifier: Modifier = 
         }
         Spacer(Modifier.weight(1f, fill = true).size(24.dp))
         Rise(3) {
-            HypePrimaryButton(text = "Get started", icon = HypeIcons.ArrowForward, onClick = onClicked)
+            HypePrimaryButton(
+                text = "Get started",
+                icon = HypeIcons.ArrowForward,
+                onClick = onClicked,
+                // Fixed, like the text above: the background is light in either theme.
+                colors = ButtonDefaults.buttonColors(containerColor = Color.Black, contentColor = Color.White),
+            )
         }
     }
 }

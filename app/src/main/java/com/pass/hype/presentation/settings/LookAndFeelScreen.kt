@@ -54,7 +54,6 @@ import com.pass.hype.data.local.ThemePreferences
 import com.pass.hype.data.local.ThemeSettings
 import com.pass.hype.ui.theme.AppFont
 import com.pass.hype.ui.theme.GroupPosition
-import com.pass.hype.ui.theme.PasswordFont
 import com.pass.hype.ui.theme.supportsMaterialYou
 
 private val SeedPresets = listOf(
@@ -192,7 +191,7 @@ private fun ThemePreview(topInset: () -> Float) {
         contentAlignment = Alignment.Center,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("hype.pass", style = MaterialTheme.typography.headlineSmall.merge(TextStyle(fontFamily = PasswordFont)))
+            Text("hype.pass", style = MaterialTheme.typography.headlineSmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(c.primary, c.secondary, c.tertiary, c.primaryContainer).forEach {
                     Box(Modifier.size(32.dp).clip(CircleShape).background(it))

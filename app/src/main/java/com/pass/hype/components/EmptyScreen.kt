@@ -42,7 +42,7 @@ fun EmptyScreen(modifier: Modifier, screenText: String) {
                 modifier = Modifier.size(196.dp)
             )
             Spacer(modifier = Modifier.height(20.dp))
-            Text(text = "It's all empty here!", fontFamily = com.pass.hype.ui.theme.PasswordFont, style = MaterialTheme.typography.titleLarge)
+            Text(text = "It's all empty here!", style = MaterialTheme.typography.titleLarge)
             Spacer(modifier = Modifier.height(6.dp))
             Text(text = screenText, style = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)))
         }

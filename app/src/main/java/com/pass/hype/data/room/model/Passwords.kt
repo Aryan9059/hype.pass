@@ -13,7 +13,9 @@ data class Passwords(
     var password: String,
     val editTime: String,
     val edited: Boolean,
-    var notes: String
+    var notes: String,
+    /** When it was moved to Trash; null while it's in use. */
+    val deletedAt: Long? = null
 )
 
 private const val APP_LINK_PREFIX = "pkg:"

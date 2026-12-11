@@ -17,6 +17,9 @@ class PasswordViewModel :  ViewModel() {
     val passwordsList: StateFlow<List<Passwords>> =
         passwordDao.getAllPasswords().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    val trash: StateFlow<List<Passwords>> =
+        passwordDao.getTrash().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
     fun addPassword(passwords: Passwords) {
         viewModelScope.launch(Dispatchers.IO) {
             passwordDao.upsertPassword(passwords)
@@ -36,7 +39,25 @@ class PasswordViewModel :  ViewModel() {
 
     fun deletePassword(passwordId:  Int) {
         viewModelScope.launch(Dispatchers. IO) {
+            passwordDao.moveToTrash(passwordId)
+        }
+    }
+
+    fun restore(passwordId: Int) {
+        viewModelScope.launch(Dispatchers.IO) {
+            passwordDao.restore(passwordId)
+        }
+    }
+
+    fun deleteForever(passwordId: Int) {
+        viewModelScope.launch(Dispatchers.IO) {
             passwordDao.deletePassword(passwordId)
+        }
+    }
+
+    fun emptyTrash() {
+        viewModelScope.launch(Dispatchers.IO) {
+            passwordDao.emptyTrash()
         }
     }
 

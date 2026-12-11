@@ -9,7 +9,7 @@ import com.pass.hype.data.room.model.Card
 
 @Database(
     entities = [Card:: class],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 @TypeConverters(CardConverters::class)

@@ -142,7 +142,6 @@ class HypeAutofillService : AutofillService() {
                     link = app?.let { appLink(it.packageName) }.orEmpty(),
                     login = login,
                     secret = secret,
-                    source = parsedStructure.identifier,
                 )
                 callback.onSuccess()
             } catch (e: Exception) {
@@ -161,7 +160,6 @@ class HypeAutofillService : AutofillService() {
         link: String,
         login: String,
         secret: String,
-        source: String,
     ) {
         val now = System.currentTimeMillis().toString()
         val existing = repository.getAllPasswords().firstOrNull {
@@ -177,7 +175,7 @@ class HypeAutofillService : AutofillService() {
                     password = secret,
                     editTime = now,
                     edited = false,
-                    notes = "Saved via Autofill from $source"
+                    notes = ""
                 )
             )
             existing.password != secret -> repository.savePassword(

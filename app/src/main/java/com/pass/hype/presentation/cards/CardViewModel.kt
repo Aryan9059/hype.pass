@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.stateIn
 import androidx. lifecycle. ViewModel
 import androidx. lifecycle.viewModelScope
 import com.pass.hype.HypePass
+import com.pass.hype.data.trash.deleteCardsForever
 import com.pass.hype.data.room.model. Card
 import com. pass.hype. data.room.model.CardSubType
 import com. pass.hype. data.room.model.CardType
@@ -33,6 +34,9 @@ class CardViewModel :  ViewModel() {
     val cardList: StateFlow<List<Card>> =
         cardDao.getAllCards().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    val trash: StateFlow<List<Card>> =
+        cardDao.getTrash().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
     fun searchCards(query: String): Flow<List<Card>> = cardDao.searchCards(query)
 
     fun getCardsByType(cardType:  CardType): Flow<List<Card>> = cardDao.getCardsByType(cardType)
@@ -59,7 +63,25 @@ class CardViewModel :  ViewModel() {
 
     fun deleteCard(cardId: Int) {
         viewModelScope.launch(Dispatchers.IO) {
-            cardDao. deleteCard(cardId)
+            cardDao.moveToTrash(cardId)
+        }
+    }
+
+    fun restore(cardId: Int) {
+        viewModelScope.launch(Dispatchers.IO) {
+            cardDao.restore(cardId)
+        }
+    }
+
+    fun deleteForever(card: Card) {
+        viewModelScope.launch(Dispatchers.IO) {
+            deleteCardsForever(listOf(card))
+        }
+    }
+
+    fun emptyTrash() {
+        viewModelScope.launch(Dispatchers.IO) {
+            deleteCardsForever(cardDao.getTrashSync())
         }
     }
 

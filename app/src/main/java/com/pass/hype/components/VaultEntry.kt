@@ -40,8 +40,8 @@ import com.pass.hype.R
 import com.pass.hype.components.kit.connectedShapes
 
 /**
- * A saved password in a list: a card with a title, a summary and one copy button. Tapped, it
- * opens to show [content].
+ * A saved entry in a list: a card with a title, a summary and, at the end, a copy button when
+ * [onCopy] is given, or else [trailing]. Tapped, it opens to show [content].
  */
 @Composable
 fun VaultEntry(
@@ -49,10 +49,11 @@ fun VaultEntry(
     onToggle: () -> Unit,
     title: String,
     summary: String,
-    copyLabel: String,
-    onCopy: () -> Unit,
+    copyLabel: String = "",
+    onCopy: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     leading: (@Composable () -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -96,7 +97,7 @@ fun VaultEntry(
                 )
             }
             Spacer(Modifier.width(12.dp))
-            InsetButton(R.drawable.copy, copyLabel, onCopy)
+            if (onCopy != null) InsetButton(R.drawable.copy, copyLabel, onCopy) else trailing?.invoke()
         }
 
         AnimatedVisibility(
@@ -165,12 +166,23 @@ fun VaultEntryActions(
     onDelete: () -> Unit,
     horizontalPadding: Dp = 16.dp,
 ) {
+    EntryButtons(listOf("Edit" to onEdit, "Share" to onShare, "Delete" to onDelete), horizontalPadding)
+}
+
+/** The last row of an open entry in Trash: Restore | Delete. */
+@Composable
+fun TrashEntryActions(onRestore: () -> Unit, onDelete: () -> Unit) {
+    EntryButtons(listOf("Restore" to onRestore, "Delete" to onDelete))
+}
+
+/** Connected buttons across an open entry; the last one is the delete, in red. */
+@Composable
+private fun EntryButtons(actions: List<Pair<String, () -> Unit>>, horizontalPadding: Dp = 16.dp) {
     val colors = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().padding(start = horizontalPadding, end = horizontalPadding, top = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
     ) {
-        val actions = listOf("Edit" to onEdit, "Share" to onShare, "Delete" to onDelete)
         actions.forEachIndexed { index, (label, onClick) ->
             val shapes = connectedShapes(index, actions.size)
             val isDelete = index == actions.lastIndex

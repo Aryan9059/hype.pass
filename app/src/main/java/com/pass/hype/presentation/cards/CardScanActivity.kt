@@ -11,6 +11,7 @@ import androidx.lifecycle.lifecycleScope
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
+import com.pass.hype.components.compressPhoto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -89,10 +90,7 @@ class CardScanActivity : ComponentActivity() {
     private fun copyToStorage(uri: Uri, side: String): String? = try {
         val dir  = File(filesDir, "card_photos").also { it.mkdirs() }
         val dest = File(dir, "${side}_${System.currentTimeMillis()}.jpg")
-        contentResolver.openInputStream(uri)?.use { src ->
-            dest.outputStream().use { dst -> src.copyTo(dst) }
-        }
-        dest.absolutePath
+        dest.absolutePath.takeIf { compressPhoto(this, uri.toString(), dest) }
     } catch (_: Exception) { null }
 
     private fun cancelAndFinish() {

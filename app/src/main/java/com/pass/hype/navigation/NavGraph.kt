@@ -29,6 +29,7 @@ import com.pass.hype.presentation.settings.ChangePinScreen
 import com.pass.hype.presentation.settings.ConfirmPinScreen
 import com.pass.hype.presentation.settings.LookAndFeelScreen
 import com.pass.hype.presentation.settings.SettingsScreen
+import com.pass.hype.presentation.settings.TrashScreen
 import com.pass.hype.presentation.settings.backup.BackupScreen
 
 @Composable
@@ -139,6 +140,7 @@ fun NavGraph(
                     val route = if (locked) Screen.UnlockBackup.route else Screen.Backup.route
                     navController.navigate(route) { launchSingleTop = true }
                 },
+                onOpenTrash = { navController.navigate(Screen.Trash.route) { launchSingleTop = true } },
                 onOpenChangePin = {
                     navController.navigate(Screen.ChangePin.route) { launchSingleTop = true }
                 },
@@ -180,6 +182,18 @@ fun NavGraph(
             popExitTransition = HypeMotion.pageExit,
         ) {
             LookAndFeelScreen(onBack = { navController.popBackStack() })
+        }
+
+        composable(
+            route = Screen.Trash.route,
+            enterTransition = HypeMotion.pageEnter,
+            popExitTransition = HypeMotion.pageExit,
+        ) {
+            TrashScreen(
+                passwordViewModel = passwordViewModel,
+                cardViewModel = cardViewModel,
+                onBack = { navController.popBackStack() },
+            )
         }
 
         composable(

@@ -23,7 +23,7 @@ import com.pass.hype.R
 import com.pass.hype.components.pin.PinPadAction
 import com.pass.hype.components.pin.PinPage
 import com.pass.hype.navigation.Screen
-import com.pass.hype.utils.RecoveryKeyAlertDialog
+import com.pass.hype.presentation.settings.ForgotPinFlow
 
 @Composable
 fun BiometricScreen(
@@ -34,7 +34,7 @@ fun BiometricScreen(
 ) {
     var enteredPin by remember { mutableStateOf("") }
     var wrongAttempts by remember { mutableIntStateOf(0) }
-    var showRecoveryDialog by rememberSaveable { mutableStateOf(false) }
+    var showForgotPin by rememberSaveable { mutableStateOf(false) }
 
     val context = LocalActivity.current as ComponentActivity
     val activity = LocalActivity.current as FragmentActivity
@@ -62,8 +62,15 @@ fun BiometricScreen(
         if (isFingerprintEnabled) promptFingerprint()
     }
 
-    if (showRecoveryDialog) {
-        RecoveryKeyAlertDialog(context) { showRecoveryDialog = false }
+    if (showForgotPin) {
+        ForgotPinFlow(
+            onDismiss = { showForgotPin = false },
+            // They've just proved it's them, so go straight in.
+            onReset = {
+                showForgotPin = false
+                unlock()
+            },
+        )
     }
 
     PinPage(
@@ -90,7 +97,7 @@ fun BiometricScreen(
         } else null,
         footer = {
             Spacer(Modifier.height(16.dp))
-            TextButton(onClick = { showRecoveryDialog = true }, shapes = ButtonDefaults.shapes()) {
+            TextButton(onClick = { showForgotPin = true }, shapes = ButtonDefaults.shapes()) {
                 Text("Forgot PIN?")
             }
         },

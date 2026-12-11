@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +46,7 @@ fun CardsScreen(
     val cardList by viewModel.cardList.collectAsState()
     val cards = remember(cardList) { cardList.inListOrder() }
     val dialogs = rememberCardDialogs(viewModel)
+    val expandedId = rememberSaveable { mutableStateOf<Int?>(null) }
 
     if (cards.isEmpty()) {
         Box(modifier.fillMaxSize().padding(top = topPadding)) {
@@ -62,7 +64,7 @@ fun CardsScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // No swipe to delete here: a sideways swipe changes page.
-            cardItems(cards, viewModel, dialogs, swipeToDelete = false)
+            cardItems(cards, viewModel, expandedId, dialogs, swipeToDelete = false)
         }
     }
 }
@@ -79,6 +81,7 @@ fun CardSearch(
     var type by rememberSaveable { mutableStateOf<CardType?>(null) }
     var onlyExpiring by rememberSaveable { mutableStateOf(false) }
     val dialogs = rememberCardDialogs(viewModel)
+    val expandedId = rememberSaveable { mutableStateOf<Int?>(null) }
 
     val text = query.trim()
     val isSearching = text.isNotEmpty() || type != null || onlyExpiring
@@ -132,7 +135,7 @@ fun CardSearch(
                 )
             }
         }
-        cardItems(results, viewModel, dialogs, swipeToDelete = true)
+        cardItems(results, viewModel, expandedId, dialogs, swipeToDelete = true)
     }
 }
 
@@ -168,6 +171,8 @@ private fun rememberCardDialogs(viewModel: CardViewModel): CardDialogs {
 private fun LazyListScope.cardItems(
     cards: List<Card>,
     viewModel: CardViewModel,
+    /** The one open card, if any. */
+    expandedId: MutableState<Int?>,
     dialogs: CardDialogs,
     swipeToDelete: Boolean
 ) {
@@ -175,6 +180,8 @@ private fun LazyListScope.cardItems(
         val row: @Composable () -> Unit = {
             CardItem(
                 card = card,
+                expanded = expandedId.value == card.cardId,
+                onToggle = { expandedId.value = card.cardId.takeIf { it != expandedId.value } },
                 onEdit = { dialogs.edit(card) },
                 onDelete = { dialogs.delete(card) },
                 onCardAccess = { viewModel.recordCardAccess(card.cardId) },

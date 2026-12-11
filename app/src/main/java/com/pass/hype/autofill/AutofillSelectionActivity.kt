@@ -54,7 +54,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pass.hype.R
@@ -178,12 +177,12 @@ private fun AutofillBottomSheetScreen(
 
     HypeBottomSheet(
         onDismissRequest = onDismiss,
-        title = "Choose password",
+        // What's being signed in to: the website, or else the app.
+        title = (target.webDomain ?: appLabel ?: target.identifier).ifEmpty { "Choose password" },
         sheetState = sheetState,
         scrollable = false,
     ) {
         BottomSheetContent(
-            identifier = target.webDomain ?: appLabel ?: target.identifier,
             suggestedPasswords = suggestedPasswords,
             otherPasswords = otherPasswords,
             searchQuery = searchQuery,
@@ -198,7 +197,6 @@ private fun AutofillBottomSheetScreen(
 
 @Composable
 private fun ColumnScope.BottomSheetContent(
-    identifier: String,
     suggestedPasswords: List<Passwords>,
     otherPasswords: List<Passwords>,
     searchQuery: String,
@@ -206,18 +204,6 @@ private fun ColumnScope.BottomSheetContent(
     onPasswordSelected: (Passwords) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-
-    if (identifier.isNotEmpty()) {
-        Text(
-            "for $identifier",
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
 
     // The same pill as the app's search.
     TextField(

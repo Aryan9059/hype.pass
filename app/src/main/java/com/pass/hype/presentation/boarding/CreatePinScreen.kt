@@ -65,6 +65,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.edit
 import androidx.navigation.NavController
 import com.pass.hype.R
+import com.pass.hype.presentation.settings.hasScreenLock
 import com.pass.hype.utils.generateStrongRecoveryKey
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -88,6 +89,19 @@ fun OnBoardPinScreen(navController: NavController) {
     var enteredRecoveryKey by remember { mutableStateOf("") }
 
     var showRecoveryScreen by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+
+    fun finishSetup() {
+        pinSharedPrefs.edit {
+            putInt("pinLength", maxPinLength)
+            putString("stored_value", enteredPin)
+            putBoolean("isFingerprintEnabled", isFingerprintEnabled)
+        }
+        onBoardSharedPrefs.edit { putString("isUserNew", "No") }
+        navController.popBackStack()
+        navController.navigate("mainScreen")
+    }
+
     if (showRecoveryScreen) {
         com.pass.hype.components.kit.HypeAlertDialog(
             onDismissRequest = { showRecoveryScreen = false },
@@ -98,7 +112,7 @@ fun OnBoardPinScreen(navController: NavController) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ){
-                    Text(modifier = Modifier.fillMaxWidth(), text = "You need to remember this recovery key since it is needed in case you forget your PIN.", textAlign = TextAlign.Start, style = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface.copy(0.8f)))
+                    Text(modifier = Modifier.fillMaxWidth(), text = "Your phone has no screen lock, so keep this recovery key. You'll need it if you forget your PIN.", textAlign = TextAlign.Start, style = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface.copy(0.8f)))
                     Spacer(modifier = Modifier.size(18.dp))
 
                     Card(
@@ -109,7 +123,6 @@ fun OnBoardPinScreen(navController: NavController) {
                             textAlign = TextAlign.Center,
                             style = MaterialTheme.typography.headlineSmall.copy(color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold),
                             modifier = Modifier.padding(16.dp).fillMaxWidth(),
-                            fontFamily = com.pass.hype.ui.theme.PasswordFont,
                         )
                     }
 
@@ -128,38 +141,8 @@ fun OnBoardPinScreen(navController: NavController) {
                 TextButton(
                     onClick = {
                         showRecoveryScreen = false
-                        pinSharedPrefs.edit {
-                            putInt(
-                                "pinLength",
-                                maxPinLength
-                            )
-                        }
-                        pinSharedPrefs.edit {
-                            putString(
-                                "stored_value",
-                                enteredPin
-                            )
-                        }
-                        pinSharedPrefs.edit {
-                            putBoolean(
-                                "isFingerprintEnabled",
-                                isFingerprintEnabled
-                            )
-                        }
-                        onBoardSharedPrefs.edit {
-                            putString(
-                                "isUserNew",
-                                "No"
-                            )
-                        }
-                        onBoardSharedPrefs.edit {
-                            putString(
-                                "RecoveryKey",
-                                recoveryKey
-                            )
-                        }
-                        navController.popBackStack()
-                        navController.navigate("mainScreen")
+                        onBoardSharedPrefs.edit { putString("RecoveryKey", recoveryKey) }
+                        finishSetup()
                     },
                     enabled = enteredRecoveryKey == recoveryKey
                 ) {
@@ -246,7 +229,8 @@ fun OnBoardPinScreen(navController: NavController) {
                         storedPin = enteredPin
                         enteredPin = ""
                     } else if (storedPin == enteredPin) {
-                        showRecoveryScreen = true
+                        // A forgotten PIN is reset with the screen lock, when there is one.
+                        if (context.hasScreenLock()) finishSetup() else showRecoveryScreen = true
                     } else {
                         notMatch = true
                         mismatchCount++

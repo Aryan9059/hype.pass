@@ -33,8 +33,8 @@ import androidx.compose.ui.unit.dp
 
 class NavDestination(val label: String, val iconRes: Int)
 
-/** FAB attached to the nav toolbar; its icon / description swap with the tab. */
-class NavFab(val iconRes: Int, val description: String, val onClick: () -> Unit)
+/** FAB attached to the nav toolbar; its icon / description swap with the tab. [destructive] makes it red. */
+class NavFab(val iconRes: Int, val description: String, val destructive: Boolean = false, val onClick: () -> Unit)
 
 /** Material's floating toolbar height. */
 private val ToolbarHeight = 64.dp
@@ -60,8 +60,11 @@ fun HypeNavBar(
         colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
         scrollBehavior = scrollBehavior,
         floatingActionButton = {
+            val toolbarColors = FloatingToolbarDefaults.vibrantFloatingToolbarColors()
             FloatingToolbarDefaults.VibrantFloatingActionButton(
                 onClick = fab.onClick,
+                containerColor = if (fab.destructive) colors.errorContainer else toolbarColors.fabContainerColor,
+                contentColor = if (fab.destructive) colors.onErrorContainer else toolbarColors.fabContentColor,
                 // As tall as the toolbar beside it; the toolbar would otherwise make it 56dp.
                 modifier = Modifier.requiredSize(ToolbarHeight),
             ) {

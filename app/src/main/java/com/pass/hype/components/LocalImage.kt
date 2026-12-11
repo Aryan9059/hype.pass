@@ -55,6 +55,26 @@ fun LocalImage(
     }
 }
 
+private const val SAVED_MAX_PX = 1280
+private const val SAVED_QUALITY = 55
+
+/**
+ * Saves [source] to [dest] as a small upright JPEG; the two may be the same file. Blocking.
+ * Returns false, leaving [dest] as it was, if the image couldn't be read or written.
+ */
+fun compressPhoto(context: Context, source: String, dest: File): Boolean = runCatching {
+    val decoded = decodeSampled(context, source, SAVED_MAX_PX) ?: return false
+    val scale = SAVED_MAX_PX.toFloat() / maxOf(decoded.width, decoded.height)
+    val bitmap = if (scale < 1f) {
+        Bitmap.createScaledBitmap(decoded, (decoded.width * scale).toInt(), (decoded.height * scale).toInt(), true)
+    } else {
+        decoded
+    }
+    val temp = File(dest.path + ".tmp")
+    val written = temp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, SAVED_QUALITY, it) }
+    (written && temp.renameTo(dest)).also { if (!it) temp.delete() }
+}.getOrDefault(false)
+
 private fun open(context: Context, source: String): InputStream? =
     if (source.startsWith("content://") || source.startsWith("file://")) {
         context.contentResolver.openInputStream(Uri.parse(source))
@@ -65,7 +85,9 @@ private fun open(context: Context, source: String): InputStream? =
 private fun decodeSampled(context: Context, source: String, maxSize: Int): Bitmap? {
     // 1. Size only, to pick a power-of-two sample size.
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    open(context, source)?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
+    // decodeStream always returns null in this mode, so only a missing stream means failure.
+    val boundsStream = open(context, source) ?: return null
+    boundsStream.use { BitmapFactory.decodeStream(it, null, bounds) }
     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
     var sample = 1
     while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxSize) sample *= 2

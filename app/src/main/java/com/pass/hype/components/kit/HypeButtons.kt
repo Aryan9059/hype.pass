@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -38,10 +39,12 @@ fun HypePrimaryButton(
     enabled: Boolean = true,
     icon: ImageVector? = null,
     loading: Boolean = false,
+    colors: ButtonColors = ButtonDefaults.buttonColors(),
 ) {
     Button(
         onClick = onClick,
         shapes = ButtonDefaults.shapes(),
+        colors = colors,
         enabled = enabled && !loading,
         modifier = modifier.fillMaxWidth().heightIn(min = 56.dp),
     ) {

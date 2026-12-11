@@ -18,18 +18,35 @@ interface PasswordDao {
     @Query("DELETE FROM Passwords WHERE passwordId = :passwordId")
     suspend fun deletePassword(passwordId: Int)
 
-    @Query("DELETE FROM Passwords")
+    /** Clears the passwords in use; Trash is left alone. */
+    @Query("DELETE FROM Passwords WHERE deletedAt IS NULL")
     suspend fun deleteAllPasswords()
 
-    @Query("SELECT * FROM Passwords")
+    // Trash
+    @Query("UPDATE Passwords SET deletedAt = :timestamp WHERE passwordId = :passwordId")
+    suspend fun moveToTrash(passwordId: Int, timestamp: Long = System.currentTimeMillis())
+
+    @Query("UPDATE Passwords SET deletedAt = NULL WHERE passwordId = :passwordId")
+    suspend fun restore(passwordId: Int)
+
+    @Query("SELECT * FROM Passwords WHERE deletedAt IS NOT NULL ORDER BY deletedAt DESC")
+    fun getTrash(): Flow<List<Passwords>>
+
+    @Query("DELETE FROM Passwords WHERE deletedAt < :cutoff")
+    suspend fun deleteTrashedBefore(cutoff: Long)
+
+    @Query("DELETE FROM Passwords WHERE deletedAt IS NOT NULL")
+    suspend fun emptyTrash()
+
+    @Query("SELECT * FROM Passwords WHERE deletedAt IS NULL")
     fun getAllPasswords(): Flow<List<Passwords>>
 
-    @Query("SELECT * FROM Passwords WHERE appName LIKE '%' || :searchQuery || '%'")
+    @Query("SELECT * FROM Passwords WHERE deletedAt IS NULL AND appName LIKE '%' || :searchQuery || '%'")
     fun searchUsersByName(searchQuery: String): Flow<List<Passwords>>
 
-    @Query("SELECT * FROM Passwords ORDER BY editTime DESC")
+    @Query("SELECT * FROM Passwords WHERE deletedAt IS NULL ORDER BY editTime DESC")
     suspend fun getAllPasswordsSync(): List<Passwords>
 
-    @Query("SELECT * FROM Passwords WHERE appName = :appName")
+    @Query("SELECT * FROM Passwords WHERE deletedAt IS NULL AND appName = :appName")
     suspend fun getPasswordsByAppName(appName: String): List<Passwords>
 }

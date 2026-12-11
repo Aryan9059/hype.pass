@@ -59,14 +59,17 @@ fun ConfirmPinScreen(reason: String, onConfirmed: () -> Unit, onBack: () -> Unit
 
 private enum class ChangeStep { Current, New, Repeat }
 
-/** Current PIN (or fingerprint), then the new one twice. */
+/**
+ * Current PIN (or fingerprint), then the new one twice. [askCurrent] is false when the user
+ * has already proved who they are another way, having forgotten it.
+ */
 @Composable
-fun ChangePinScreen(onDone: () -> Unit, onBack: () -> Unit) {
+fun ChangePinScreen(onDone: () -> Unit, onBack: () -> Unit, askCurrent: Boolean = true) {
     val context = LocalContext.current
     val prefs = remember { PreferencesManager(context) }
     val storedPin = remember { prefs.storedPin }
 
-    var step by remember { mutableStateOf(if (storedPin.isEmpty()) ChangeStep.New else ChangeStep.Current) }
+    var step by remember { mutableStateOf(if (storedPin.isEmpty() || !askCurrent) ChangeStep.New else ChangeStep.Current) }
     var pin by remember { mutableStateOf("") }
     var newPin by remember { mutableStateOf("") }
     var newLength by remember { mutableIntStateOf(storedPin.length.coerceIn(4, 6)) }

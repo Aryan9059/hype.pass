@@ -49,7 +49,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,6 +80,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.pass.hype.components.LocalImage
+import com.pass.hype.components.compressPhoto
 import com.pass.hype.components.card.GenericCardBack
 import com.pass.hype.components.card.GenericCardDesign
 import com.pass.hype.components.kit.HypeBottomSheet
@@ -113,7 +118,9 @@ fun AddCardDialog(
     // ---- Photo state ----
     var frontPhotoUri by rememberSaveable { mutableStateOf(existingCard?.frontImageUri) }
     var backPhotoUri by rememberSaveable { mutableStateOf(existingCard?.backImageUri) }
-    var pendingFile by remember { mutableStateOf<File?>(null) }
+    // Saved, as the screen may be recreated while the camera is open.
+    var pendingPath by rememberSaveable { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     var cameraSide by rememberSaveable { mutableStateOf("front") }
 
     fun setPhoto(side: String, uri: String?) {
@@ -127,19 +134,30 @@ fun AddCardDialog(
         }
     }
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
-        if (success) setPhoto(cameraSide, pendingFile?.absolutePath)
+        val path = pendingPath
+        if (success && path != null) {
+            val side = cameraSide
+            scope.launch {
+                // If compressing fails, the full-size photo is kept.
+                withContext(Dispatchers.IO) { compressPhoto(context, path, File(path)) }
+                setPhoto(side, path)
+            }
+        }
     }
     val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         uri?.let {
-            try {
-                context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            } catch (_: Exception) {}
-            setPhoto(cameraSide, it.toString())
+            // Saved into the app, because access to the picked URI doesn't outlast its process.
+            val side = cameraSide
+            scope.launch {
+                val file = newPhotoFile(context, side)
+                val saved = withContext(Dispatchers.IO) { compressPhoto(context, it.toString(), file) }
+                if (saved) setPhoto(side, file.absolutePath)
+            }
         }
     }
     val startCamera = {
         val file = newPhotoFile(context, cameraSide)
-        pendingFile = file
+        pendingPath = file.absolutePath
         cameraLauncher.launch(FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file))
     }
     val cameraPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -294,13 +312,16 @@ fun AddCardDialog(
                 label = { CardUtils.getCardTypeDisplayName(it) },
                 onSelect = { selectedCardType = it },
             )
-            HypeDropdownRow(
-                title = "Type",
-                selected = selectedSubType,
-                options = availableSubTypes,
-                label = { CardUtils.getCardSubTypeDisplayName(it) },
-                onSelect = { selectedSubType = it },
-            )
+            // Nothing to choose with a single type; it's selected by itself.
+            AnimatedVisibility(visible = availableSubTypes.size > 1) {
+                HypeDropdownRow(
+                    title = "Type",
+                    selected = selectedSubType,
+                    options = availableSubTypes,
+                    label = { CardUtils.getCardSubTypeDisplayName(it) },
+                    onSelect = { selectedSubType = it },
+                )
+            }
             CardColorRow(selected = baseColor, onSelect = { baseColor = it })
         }
 

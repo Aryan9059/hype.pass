@@ -1,18 +1,22 @@
 package com.pass.hype.presentation.home
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.FloatingToolbarExitDirection
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
@@ -20,6 +24,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.painterResource
@@ -41,10 +46,12 @@ import com.pass.hype.presentation.cards.CardsScreen
 import com.pass.hype.presentation.passwords.PasswordSearch
 import com.pass.hype.presentation.passwords.PasswordViewModel
 import com.pass.hype.presentation.passwords.PasswordsScreen
+import com.pass.hype.ui.icons.HypeIcons
 import kotlin.math.abs
 import kotlinx.coroutines.launch
 
-private val destinations = listOf(
+/** The two kinds of saved item, as bottom navigation tabs. */
+val VaultDestinations = listOf(
     NavDestination("Passwords", R.drawable.password),
     NavDestination("Cards", R.drawable.card),
 )
@@ -58,18 +65,29 @@ val FloatingBarClearance = 112.dp
 /** How far things slide per page swiped, on top of fading. */
 private val PageDrift = 96.dp
 
+/** A page drifts a little with the swipe and fades: out to nothing by half way, then the other drifts in. */
+fun Modifier.pageDrift(pagerState: PagerState, page: Int): Modifier = graphicsLayer {
+    // How far this page is from the middle of the swipe, in pages.
+    val offset = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
+    if (abs(offset) < 1f) translationX = offset * (size.width - PageDrift.toPx())
+    alpha = (1f - 2f * abs(offset)).coerceIn(0f, 1f)
+}
+
 @Composable
 fun HomeScreen(
     navController: NavController,
     passwordViewModel: PasswordViewModel,
     cardViewModel: CardViewModel
 ) {
-    val pagerState = rememberPagerState(initialPage = TAB_PASSWORDS) { destinations.size }
+    val pagerState = rememberPagerState(initialPage = TAB_PASSWORDS) { VaultDestinations.size }
     // Changes half way through a swipe, while both pages are faded out.
     val selectedTab = pagerState.currentPage
     val scope = rememberCoroutineScope()
     var isCardDialogOpen by rememberSaveable { mutableStateOf(false) }
     var isSearchOpen by rememberSaveable { mutableStateOf(false) }
+    var showScore by rememberSaveable { mutableStateOf(false) }
+    val passwords by passwordViewModel.passwordsList.collectAsState()
+    val arrowTurn by animateFloatAsState(if (showScore) 180f else 0f, label = "score arrow")
 
     val toolbarScroll = FloatingToolbarDefaults.exitAlwaysScrollBehavior(FloatingToolbarExitDirection.Bottom)
 
@@ -102,6 +120,18 @@ fun HomeScreen(
                                 onClick = { isSearchOpen = true },
                                 progress = progress,
                                 modifier = anchored.fillMaxSize(),
+                                // Passwords only, once there's something to score.
+                                trailing = if (selectedTab == TAB_PASSWORDS && passwords.isNotEmpty()) {
+                                    {
+                                        IconButton(onClick = { showScore = !showScore }) {
+                                            Icon(
+                                                HypeIcons.KeyboardArrowDown,
+                                                contentDescription = if (showScore) "Hide password score" else "Show password score",
+                                                modifier = Modifier.rotate(arrowTurn),
+                                            )
+                                        }
+                                    }
+                                } else null,
                             )
                         }
                     },
@@ -120,19 +150,13 @@ fun HomeScreen(
                     HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
                         val contentModifier = Modifier
                             .navigationBarsPadding()
-                            .graphicsLayer {
-                                // How far this page is from the middle of the swipe, in pages.
-                                val offset = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
-                                // It drifts a little with the swipe and fades: out to nothing by half way,
-                                // then the other drifts in.
-                                if (abs(offset) < 1f) translationX = offset * (size.width - PageDrift.toPx())
-                                alpha = (1f - 2f * abs(offset)).coerceIn(0f, 1f)
-                            }
+                            .pageDrift(pagerState, page)
                         when (page) {
                             TAB_PASSWORDS -> PasswordsScreen(
                                 modifier = contentModifier,
                                 topPadding = topPadding,
                                 viewModel = passwordViewModel,
+                                showScore = showScore,
                                 onEditPassword = { navController.navigate(Screen.EditPassword.createRoute(it.passwordId)) },
                             )
                             else -> CardsScreen(modifier = contentModifier, topPadding = topPadding, viewModel = cardViewModel)
@@ -141,7 +165,7 @@ fun HomeScreen(
                 }
 
                 HypeNavBar(
-                    destinations = destinations,
+                    destinations = VaultDestinations,
                     selectedIndex = selectedTab,
                     onSelect = { scope.launch { pagerState.animateScrollToPage(it) } },
                     scrollBehavior = toolbarScroll,

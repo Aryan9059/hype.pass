@@ -39,6 +39,8 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -125,8 +127,11 @@ fun HypeSearchBar(
     onClick: () -> Unit,
     progress: () -> Float,
     modifier: Modifier = Modifier,
+    /** A button at the end of the wide bar; it goes away as the bar shrinks to a circle. */
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
+    val showTrailing by remember(progress) { derivedStateOf { progress() < 0.4f } }
     val haptics = LocalHapticFeedback.current
     // The wide well fades out over the second half of the collapse, as the circle fades in.
     fun circleAlpha() = ((progress() - 0.5f) / 0.5f).coerceIn(0f, 1f)
@@ -180,7 +185,57 @@ fun HypeSearchBar(
                 text.place(textStart, (constraints.maxHeight - text.height) / 2)
             }
         }
+        if (trailing != null && showTrailing) {
+            Box(
+                Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 4.dp)
+                    .graphicsLayer { alpha = (1f - progress() / 0.4f).coerceIn(0f, 1f) },
+            ) { trailing() }
+        }
     }
+}
+
+/** A search field that looks like the header's search bar, for use in place (e.g. in a sheet). */
+@Composable
+fun HypeSearchField(
+    hint: String,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val keyboard = LocalSoftwareKeyboardController.current
+
+    TextField(
+        value = query,
+        onValueChange = onQueryChange,
+        modifier = modifier.fillMaxWidth().heightIn(min = 56.dp),
+        singleLine = true,
+        shape = CircleShape,
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = colors.surfaceContainerHighest,
+            unfocusedContainerColor = colors.surfaceContainerHighest,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+        ),
+        textStyle = MaterialTheme.typography.bodyLarge,
+        placeholder = { Text(hint) },
+        leadingIcon = {
+            Icon(painterResource(R.drawable.search), null, Modifier.size(24.dp), tint = colors.onSurface)
+        },
+        trailingIcon = if (query.isNotEmpty()) {
+            {
+                IconButton(onClick = { onQueryChange("") }) {
+                    Icon(HypeIcons.Close, contentDescription = "Clear search")
+                }
+            }
+        } else {
+            null
+        },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+    )
 }
 
 /**

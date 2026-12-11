@@ -23,13 +23,14 @@ import com.pass.hype.utils.getPasswordStrength
 fun PasswordItem(
     modifier: Modifier = Modifier,
     item: Passwords,
+    expanded: Boolean,
+    onToggle: () -> Unit,
     onEdit: (Passwords) -> Unit,
     onDelete: (Int) -> Unit,
 ) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboard.current.nativeClipboard
 
-    var expanded by rememberSaveable { mutableStateOf(false) }
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
 
     fun copy(label: String, value: String) =
@@ -38,7 +39,7 @@ fun PasswordItem(
     VaultEntry(
         modifier = modifier,
         expanded = expanded,
-        onToggle = { expanded = !expanded },
+        onToggle = onToggle,
         title = item.appName,
         summary = item.email,
         leading = { AppIcon(appName = item.appName, size = 40.dp, packageName = item.linkedPackage) },

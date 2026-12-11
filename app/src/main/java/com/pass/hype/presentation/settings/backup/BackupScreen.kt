@@ -6,7 +6,10 @@ import android.text.format.Formatter
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,6 +35,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
@@ -160,20 +164,7 @@ fun BackupScreen(onBack: () -> Unit) {
     // ---- One backup: restore, share, delete ----
     selected?.let { file ->
         HypeBottomSheet(onDismissRequest = { selected = null }, title = formatDate(file.modifiedAt)) {
-            Text(
-                describe(context, file),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 12.dp),
-            )
-            HypePrimaryButton(
-                text = "Restore",
-                enabled = !state.isWorking,
-                onClick = {
-                    selected = null
-                    restoring = RestoreSource(file.uri, "the backup from ${formatDate(file.modifiedAt)}")
-                },
-            )
+            InfoChips(details(context, file))
             // A plain file path (Android 9 and older) can't be handed to other apps.
             if (file.uri.scheme == "content") {
                 HypeListItem(
@@ -193,6 +184,14 @@ fun BackupScreen(onBack: () -> Unit) {
                 onClick = {
                     selected = null
                     deleting = file
+                },
+            )
+            HypePrimaryButton(
+                text = "Restore",
+                enabled = !state.isWorking,
+                onClick = {
+                    selected = null
+                    restoring = RestoreSource(file.uri, "the backup from ${formatDate(file.modifiedAt)}")
                 },
             )
         }
@@ -293,6 +292,29 @@ fun BackupScreen(onBack: () -> Unit) {
     }
 }
 
+/** Facts as rounded chips, wrapping onto as many lines as they need. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun InfoChips(items: List<String>) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items.forEach {
+            Text(
+                it,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+        }
+    }
+}
+
 /** Half of the pinned split button. */
 @Composable
 private fun RowScope.SplitButton(
@@ -322,12 +344,15 @@ private fun countLabel(count: Int, noun: String) = if (count == 1) "1 $noun" els
 private fun formatDate(millis: Long): String =
     DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(millis))
 
-private fun describe(context: Context, file: BackupFile): String = listOfNotNull(
+private fun describe(context: Context, file: BackupFile): String = details(context, file).joinToString(" · ")
+
+/** What's known about a backup, one fact each. */
+private fun details(context: Context, file: BackupFile): List<String> = listOfNotNull(
     file.passwordCount?.let { countLabel(it, "password") },
     file.cardCount?.let { countLabel(it, "card") },
     Formatter.formatShortFileSize(context, file.sizeBytes),
     if (file.isEncrypted) "Encrypted" else "Not encrypted",
-).joinToString(" · ")
+)
 
 private fun share(context: Context, file: BackupFile) {
     val send = Intent(Intent.ACTION_SEND).apply {

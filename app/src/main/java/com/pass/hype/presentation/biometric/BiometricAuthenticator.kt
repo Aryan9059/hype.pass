@@ -3,6 +3,7 @@ package com.pass.hype.presentation.biometric
 import android.content.Context
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
+import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
 import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.biometric.BiometricPrompt
 import androidx.fragment.app.FragmentActivity
@@ -74,6 +75,38 @@ class BiometricAuthenticator(
             .setTitle(title)
             .setSubtitle(subTitle)
             .setNegativeButtonText(negativeButtonText)
+            .build()
+
+        biometricPrompt.authenticate(promptInfo)
+    }
+
+    /** Asks for the phone's own lock: fingerprint, face, or its PIN, pattern or password. */
+    fun promptScreenLock(
+        title: String,
+        subTitle: String,
+        fragmentActivity: FragmentActivity,
+        onSuccess: () -> Unit,
+        onError: (errorCode: Int, errString: CharSequence) -> Unit
+    ) {
+        biometricPrompt = BiometricPrompt(
+            fragmentActivity,
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    onSuccess()
+                }
+
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    onError(errorCode, errString)
+                }
+            }
+        )
+
+        // No negative button: the screen lock option takes its place. WEAK, because
+        // STRONG with DEVICE_CREDENTIAL isn't supported on Android 9 and 10.
+        promptInfo = BiometricPrompt.PromptInfo.Builder()
+            .setTitle(title)
+            .setSubtitle(subTitle)
+            .setAllowedAuthenticators(BIOMETRIC_WEAK or DEVICE_CREDENTIAL)
             .build()
 
         biometricPrompt.authenticate(promptInfo)

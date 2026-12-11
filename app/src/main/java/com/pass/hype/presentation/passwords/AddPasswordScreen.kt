@@ -1,6 +1,14 @@
 package com.pass.hype.presentation.passwords
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
@@ -50,8 +58,10 @@ import com.pass.hype.components.kit.HypeBottomSheet
 import com.pass.hype.components.kit.HypeCollapsingPage
 import com.pass.hype.components.kit.HypeListItem
 import com.pass.hype.components.kit.HypeOpenRow
+import com.pass.hype.components.kit.HypeSearchField
 import com.pass.hype.components.kit.HypePrimaryButton
 import com.pass.hype.components.kit.HypeSwitchItem
+import com.pass.hype.components.kit.HypeTonalButton
 import com.pass.hype.components.kit.TopBarNav
 import com.pass.hype.components.kit.rememberSheetCloser
 import com.pass.hype.data.room.model.Passwords
@@ -83,7 +93,6 @@ fun AddPasswordScreen(
     var password by rememberSaveable { mutableStateOf(existingPassword?.password ?: "") }
     var notes by rememberSaveable { mutableStateOf(existingPassword?.notes ?: "") }
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
-    var showErrors by rememberSaveable { mutableStateOf(false) }
     var showAppPicker by rememberSaveable { mutableStateOf(false) }
     var showGeneratorOptions by rememberSaveable { mutableStateOf(false) }
 
@@ -106,11 +115,9 @@ fun AddPasswordScreen(
         passwordVisible = true // show what was just made
     }
 
+    val isValid = app.isNotBlank() && email.isNotBlank() && password.isNotBlank()
+
     fun save() {
-        if (app.isBlank() || email.isBlank() || password.isBlank()) {
-            showErrors = true
-            return
-        }
         onSave(
             Passwords(
                 passwordId = existingPassword?.passwordId ?: 0,
@@ -138,7 +145,32 @@ fun AddPasswordScreen(
         horizontalPadding = 16.dp,
         verticalSpacing = 12.dp,
         bottomBar = {
-            HypePrimaryButton(text = if (isEditing) "Update" else "Save", onClick = ::save)
+            // Generate has the bar to itself until there's enough to save; then Save slides in beside it.
+            BoxWithConstraints {
+                val gap = 8.dp
+                val half = (maxWidth - gap) / 2
+                Row(Modifier.fillMaxWidth()) {
+                    HypeTonalButton(
+                        text = "Generate",
+                        onClick = ::generate,
+                        modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+                    )
+                    AnimatedVisibility(
+                        visible = isValid,
+                        // Anchored by its start, so it slides in from the end instead of unrolling.
+                        enter = expandHorizontally(expandFrom = Alignment.Start) + fadeIn(),
+                        exit = shrinkHorizontally(shrinkTowards = Alignment.Start) + fadeOut(),
+                    ) {
+                        HypePrimaryButton(
+                            text = if (isEditing) "Update" else "Save",
+                            onClick = ::save,
+                            // Off while it slides away, so a late tap can't save a blank field.
+                            enabled = isValid,
+                            modifier = Modifier.padding(start = gap).width(half),
+                        )
+                    }
+                }
+            }
         },
     ) {
         // One field: type any name, or pick one of the phone's apps.
@@ -158,8 +190,6 @@ fun AddPasswordScreen(
                     Text("Pick")
                 }
             },
-            isError = showErrors && app.isBlank(),
-            supportingText = errorText(showErrors && app.isBlank(), "Enter a name or pick an app"),
             singleLine = true,
             shape = MaterialTheme.shapes.large,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
@@ -171,8 +201,6 @@ fun AddPasswordScreen(
             onValueChange = { email = it },
             label = { Text("Email or username") },
             leadingIcon = { FieldIcon(R.drawable.email) },
-            isError = showErrors && email.isBlank(),
-            supportingText = errorText(showErrors && email.isBlank(), "Enter an email or username"),
             singleLine = true,
             shape = MaterialTheme.shapes.large,
             keyboardOptions = KeyboardOptions(
@@ -188,23 +216,16 @@ fun AddPasswordScreen(
             label = { Text("Password") },
             leadingIcon = { FieldIcon(R.drawable.password) },
             trailingIcon = {
-                Row {
-                    IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                        Icon(
-                            if (passwordVisible) HypeIcons.VisibilityOff else HypeIcons.Visibility,
-                            contentDescription = if (passwordVisible) "Hide password" else "Show password",
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                    IconButton(onClick = ::generate) {
-                        Icon(HypeIcons.Shuffle, contentDescription = "Generate password", modifier = Modifier.size(22.dp))
-                    }
+                IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                    Icon(
+                        if (passwordVisible) HypeIcons.VisibilityOff else HypeIcons.Visibility,
+                        contentDescription = if (passwordVisible) "Hide password" else "Show password",
+                        modifier = Modifier.size(22.dp),
+                    )
                 }
             },
             visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
             textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = PasswordFont),
-            isError = showErrors && password.isBlank(),
-            supportingText = errorText(showErrors && password.isBlank(), "Enter or generate a password"),
             singleLine = true,
             shape = MaterialTheme.shapes.large,
             keyboardOptions = KeyboardOptions(
@@ -305,15 +326,7 @@ private fun AppPickerSheet(
         sheetState = sheetState,
         scrollable = false,
     ) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            placeholder = { Text("Search apps") },
-            leadingIcon = { FieldIcon(R.drawable.search) },
-            singleLine = true,
-            shape = MaterialTheme.shapes.large,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        HypeSearchField(hint = "Search apps", query = query, onQueryChange = { query = it })
         LazyColumn(
             modifier = Modifier.fillMaxWidth().fillMaxHeight(0.8f),
             verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -335,11 +348,6 @@ private fun AppPickerSheet(
         }
     }
 }
-
-private fun errorText(show: Boolean, message: String): (@Composable () -> Unit)? =
-    if (show) {
-        { Text(message) }
-    } else null
 
 @Composable
 private fun FieldIcon(iconRes: Int) {

@@ -20,39 +20,62 @@ interface CardDao {
     @Query("DELETE FROM cards WHERE cardId = :cardId")
     suspend fun deleteCard(cardId: Int)
 
-    @Query("DELETE FROM cards")
+    /** Clears the cards in use; Trash is left alone. */
+    @Query("DELETE FROM cards WHERE deletedAt IS NULL")
     suspend fun deleteAllCards()
 
-    @Query("SELECT * FROM cards ORDER BY isPinned DESC, isFavorite DESC, updatedAt DESC")
+    // Trash
+    @Query("UPDATE cards SET deletedAt = :timestamp WHERE cardId = :cardId")
+    suspend fun moveToTrash(cardId: Int, timestamp: Long = System.currentTimeMillis())
+
+    @Query("UPDATE cards SET deletedAt = NULL WHERE cardId = :cardId")
+    suspend fun restore(cardId: Int)
+
+    @Query("SELECT * FROM cards WHERE deletedAt IS NOT NULL ORDER BY deletedAt DESC")
+    fun getTrash(): Flow<List<Card>>
+
+    @Query("SELECT * FROM cards WHERE deletedAt IS NOT NULL")
+    suspend fun getTrashSync(): List<Card>
+
+    @Query("SELECT * FROM cards WHERE deletedAt < :cutoff")
+    suspend fun getTrashedBefore(cutoff: Long): List<Card>
+
+    /** Cards in use and in Trash alike. */
+    @Query("SELECT * FROM cards")
+    suspend fun getCardsIncludingTrash(): List<Card>
+
+    @Query("SELECT * FROM cards WHERE deletedAt IS NULL ORDER BY isPinned DESC, isFavorite DESC, updatedAt DESC")
     fun getAllCards(): Flow<List<Card>>
 
-    @Query("SELECT * FROM cards ORDER BY isPinned DESC, isFavorite DESC, updatedAt DESC")
+    @Query("SELECT * FROM cards WHERE deletedAt IS NULL ORDER BY isPinned DESC, isFavorite DESC, updatedAt DESC")
     fun getAllCardsFlow(): Flow<List<Card>>
 
-    @Query("SELECT * FROM cards")
+    @Query("SELECT * FROM cards WHERE deletedAt IS NULL")
     suspend fun getAllCardsSync(): List<Card>
 
     // Filter queries
-    @Query("SELECT * FROM cards WHERE cardType = :cardType ORDER BY updatedAt DESC")
+    @Query("SELECT * FROM cards WHERE deletedAt IS NULL AND cardType = :cardType ORDER BY updatedAt DESC")
     fun getCardsByType(cardType:  CardType): Flow<List<Card>>
 
-    @Query("SELECT * FROM cards WHERE cardSubType = :subType ORDER BY updatedAt DESC")
+    @Query("SELECT * FROM cards WHERE deletedAt IS NULL AND cardSubType = :subType ORDER BY updatedAt DESC")
     fun getCardsBySubType(subType:  CardSubType): Flow<List<Card>>
 
-    @Query("SELECT * FROM cards WHERE isFavorite = 1 ORDER BY updatedAt DESC")
+    @Query("SELECT * FROM cards WHERE deletedAt IS NULL AND isFavorite = 1 ORDER BY updatedAt DESC")
     fun getFavoriteCards(): Flow<List<Card>>
 
-    @Query("SELECT * FROM cards WHERE isPinned = 1 ORDER BY updatedAt DESC")
+    @Query("SELECT * FROM cards WHERE deletedAt IS NULL AND isPinned = 1 ORDER BY updatedAt DESC")
     fun getPinnedCards(): Flow<List<Card>>
 
     // Search
     @Query("""
         SELECT * FROM cards 
-        WHERE cardName LIKE '%' || :query || '%' 
-        OR holderName LIKE '%' || :query || '%'
-        OR cardNumber LIKE '%' || :query || '%'
-        OR issuer LIKE '%' || :query || '%'
-        OR notes LIKE '%' || :query || '%'
+        WHERE deletedAt IS NULL AND (
+            cardName LIKE '%' || :query || '%' 
+            OR holderName LIKE '%' || :query || '%'
+            OR cardNumber LIKE '%' || :query || '%'
+            OR issuer LIKE '%' || :query || '%'
+            OR notes LIKE '%' || :query || '%'
+        )
         ORDER BY updatedAt DESC
     """)
     fun searchCards(query: String): Flow<List<Card>>
@@ -60,7 +83,8 @@ interface CardDao {
     // Expiry tracking
     @Query("""
         SELECT * FROM cards 
-        WHERE expiryDate IS NOT NULL 
+        WHERE deletedAt IS NULL
+        AND expiryDate IS NOT NULL 
         AND expiryDate != ''
         ORDER BY expiryDate ASC
     """)
@@ -87,10 +111,10 @@ interface CardDao {
     suspend fun toggleLock(cardId: Int)
 
     // Check duplicates
-    @Query("SELECT COUNT(*) FROM cards WHERE cardNumber = :cardNumber AND cardId != :excludeId")
+    @Query("SELECT COUNT(*) FROM cards WHERE deletedAt IS NULL AND cardNumber = :cardNumber AND cardId != :excludeId")
     suspend fun checkDuplicateCard(cardNumber: String, excludeId:  Int = 0): Int
 
     // Recently accessed
-    @Query("SELECT * FROM cards WHERE lastAccessedAt IS NOT NULL ORDER BY lastAccessedAt DESC LIMIT 10")
+    @Query("SELECT * FROM cards WHERE deletedAt IS NULL AND lastAccessedAt IS NOT NULL ORDER BY lastAccessedAt DESC LIMIT 10")
     fun getRecentlyAccessedCards(): Flow<List<Card>>
 }
